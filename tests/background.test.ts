@@ -11,12 +11,14 @@ const mocks = vi.hoisted(() => ({
   captureTabAsPdf: vi.fn(),
   ensureDefaultCollection: vi.fn(),
   getCollection: vi.fn(),
-  hasDebuggerPermission: vi.fn(),
+  getTab: vi.fn(),
+  query: vi.fn(),
+  sendTabMessage: vi.fn(),
+  executeScript: vi.fn(),
 }));
 
 vi.mock('../src/pdf/chromium', () => ({
   captureTabAsPdf: mocks.captureTabAsPdf,
-  hasDebuggerPermission: mocks.hasDebuggerPermission,
 }));
 
 vi.mock('../src/storage/database', () => ({
@@ -69,7 +71,10 @@ describe('coordinador de captura visual', () => {
     vi.useFakeTimers();
     runtimeListener = undefined;
     mocks.getCollection.mockResolvedValue(collection);
-    mocks.hasDebuggerPermission.mockResolvedValue(true);
+    mocks.getTab.mockResolvedValue({ id: 21, url: payload.url });
+    mocks.query.mockResolvedValue([{ id: 21, url: payload.url }]);
+    mocks.sendTabMessage.mockResolvedValue({ ok: true });
+    mocks.executeScript.mockResolvedValue([]);
     mocks.captureTabAsPdf.mockResolvedValue(new ArrayBuffer(12));
     mocks.addCapture.mockResolvedValue({ id: 'item-1' });
 
@@ -89,8 +94,8 @@ describe('coordinador de captura visual', () => {
         setBadgeBackgroundColor: vi.fn().mockResolvedValue(undefined),
         setBadgeText: vi.fn().mockResolvedValue(undefined),
       },
-      tabs: {},
-      scripting: {},
+      tabs: { get: mocks.getTab, query: mocks.query, sendMessage: mocks.sendTabMessage },
+      scripting: { executeScript: mocks.executeScript },
     });
 
     await import('../entrypoints/background');
@@ -118,61 +123,79 @@ describe('coordinador de captura visual', () => {
     });
   }
 
-  it('no crea artefactos parciales cuando el permiso se pierde', async () => {
-    mocks.hasDebuggerPermission.mockResolvedValue(false);
+  const ready: RuntimeMessage = {
+    version: 2,
+    type: 'capture/ready',
+    collectionId: collection.id,
+    payload,
+  };
+  const popupSender = {
+    id: 'extension-id',
+    url: 'chrome-extension://extension-id/popup.html',
+  } as Browser.runtime.MessageSender;
 
-    const response = await dispatch({
-      version: 1,
-      type: 'capture/selection-ready',
+  it('inicia la captura en la pestaña activa sin esperar al usuario', async () => {
+    const response = await dispatch(
+      { version: 2, type: 'capture/start', mode: 'select', collectionId: collection.id },
+      popupSender,
+    );
+
+    expect(response.ok).toBe(true);
+    expect(mocks.executeScript).toHaveBeenCalledWith({ target: { tabId: 21 }, files: ['/capture.js'] });
+    expect(mocks.sendTabMessage).toHaveBeenCalledWith(21, {
+      version: 2,
+      type: 'content/start',
+      mode: 'select',
       collectionId: collection.id,
-      faithful: true,
-      payload,
     });
-
-    expect(response.ok).toBe(false);
-    expect(response.error).toContain('Se perdió el permiso');
-    expect(mocks.captureTabAsPdf).not.toHaveBeenCalled();
-    expect(mocks.addCapture).not.toHaveBeenCalled();
   });
 
-  it('exige el PDF visual aunque reciba un mensaje interno antiguo', async () => {
+  it('imprime y guarda la vista cuando la página está lista', async () => {
     const visualPdf = new ArrayBuffer(12);
     mocks.captureTabAsPdf.mockResolvedValue(visualPdf);
 
-    const response = await dispatch({
-      version: 1,
-      type: 'capture/selection-ready',
-      collectionId: collection.id,
-      faithful: false,
-      payload,
-    });
+    const response = await dispatch(ready);
 
     expect(response.ok).toBe(true);
     expect(mocks.captureTabAsPdf).toHaveBeenCalledWith(21, DEFAULT_PRINT_SETTINGS);
     expect(mocks.addCapture).toHaveBeenCalledWith(collection.id, payload, visualPdf);
   });
 
+  it('no guarda nada si la pestaña navegó antes de imprimir', async () => {
+    mocks.getTab.mockResolvedValue({ id: 21, url: 'https://example.test/otra' });
+
+    const response = await dispatch(ready);
+
+    expect(response.ok).toBe(false);
+    expect(response.error).toContain('La página cambió');
+    expect(mocks.captureTabAsPdf).not.toHaveBeenCalled();
+    expect(mocks.addCapture).not.toHaveBeenCalled();
+  });
+
+  it('no crea artefactos parciales si falla el PDF visual', async () => {
+    mocks.captureTabAsPdf.mockRejectedValue(new Error('El PDF visual necesita el permiso de captura avanzada.'));
+
+    const response = await dispatch(ready);
+
+    expect(response).toEqual({ ok: false, error: 'El PDF visual necesita el permiso de captura avanzada.' });
+    expect(mocks.addCapture).not.toHaveBeenCalled();
+  });
+
   it('rechaza órdenes de captura que no vienen de páginas de la extensión', async () => {
     const response = await dispatch(
-      { version: 1, type: 'capture/full', collectionId: collection.id, faithful: true },
+      { version: 2, type: 'capture/start', mode: 'full', collectionId: collection.id },
       tabSender,
     );
     expect(response).toEqual({ ok: false, error: 'Mensaje no autorizado.' });
+    expect(mocks.executeScript).not.toHaveBeenCalled();
   });
 
   it('rechaza capturas de otras extensiones, subframes o con datos inválidos', async () => {
-    const message: RuntimeMessage = {
-      version: 1,
-      type: 'capture/selection-ready',
-      collectionId: collection.id,
-      faithful: true,
-      payload,
-    };
-    expect((await dispatch(message, { ...tabSender, id: 'otra' })).ok).toBe(false);
-    expect((await dispatch(message, { ...tabSender, frameId: 3 })).ok).toBe(false);
-    expect((await dispatch(message, { ...tabSender, url: 'https://otra.test/' })).ok).toBe(false);
+    expect((await dispatch(ready, { ...tabSender, id: 'otra' })).ok).toBe(false);
+    expect((await dispatch(ready, { ...tabSender, frameId: 3 })).ok).toBe(false);
+    expect((await dispatch(ready, { ...tabSender, url: 'https://otra.test/' })).ok).toBe(false);
     expect(
-      (await dispatch({ ...message, payload: { ...payload, document: null } as unknown as typeof payload })).ok,
+      (await dispatch({ ...ready, payload: { ...payload, document: null } as unknown as CapturePayload })).ok,
     ).toBe(false);
     expect(mocks.captureTabAsPdf).not.toHaveBeenCalled();
     expect(mocks.addCapture).not.toHaveBeenCalled();

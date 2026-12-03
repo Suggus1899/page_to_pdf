@@ -1,40 +1,30 @@
 import type { CapturePayload } from '../domain/types';
 
-export const MESSAGE_PROTOCOL_VERSION = 1 as const;
+export const MESSAGE_PROTOCOL_VERSION = 2 as const;
+
+export type CaptureMode = 'full' | 'select';
 
 export type RuntimeMessage =
   | {
-      version: 1;
-      type: 'capture/full';
+      version: typeof MESSAGE_PROTOCOL_VERSION;
+      /** Popup → background: start a capture in the active tab. */
+      type: 'capture/start';
+      mode: CaptureMode;
       collectionId: string;
-      faithful: boolean;
     }
   | {
-      version: 1;
-      type: 'capture/select';
+      version: typeof MESSAGE_PROTOCOL_VERSION;
+      /** Background → content script: prepare the page and let the user confirm. */
+      type: 'content/start';
+      mode: CaptureMode;
       collectionId: string;
-      faithful: boolean;
     }
   | {
-      version: 1;
-      type: 'capture/selection-ready';
+      version: typeof MESSAGE_PROTOCOL_VERSION;
+      /** Content script → background: the page is ready to be printed and stored. */
+      type: 'capture/ready';
       collectionId: string;
-      faithful: boolean;
       payload: CapturePayload;
-    }
-  | {
-      version: 1;
-      type: 'content/full';
-    }
-  | {
-      version: 1;
-      type: 'content/select';
-      collectionId: string;
-      faithful: boolean;
-    }
-  | {
-      version: 1;
-      type: 'content/cleanup-print';
     };
 
 export interface RuntimeResponse<T = unknown> {
@@ -42,6 +32,7 @@ export interface RuntimeResponse<T = unknown> {
   data?: T;
   error?: string;
 }
+
 export function isRuntimeMessage(value: unknown): value is RuntimeMessage {
   if (!value || typeof value !== 'object') return false;
   const message = value as Partial<RuntimeMessage>;

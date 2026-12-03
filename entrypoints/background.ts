@@ -1,5 +1,5 @@
-import type { CapturePayload, CollectionDraft } from '../src/domain/types';
-import { captureTabAsPdf, hasDebuggerPermission } from '../src/pdf/chromium';
+import type { CapturePayload } from '../src/domain/types';
+import { captureTabAsPdf } from '../src/pdf/chromium';
 import {
   isCapturePayload,
   isRuntimeMessage,
@@ -9,36 +9,43 @@ import {
 } from '../src/runtime/messages';
 import { addCapture, ensureDefaultCollection, getCollection } from '../src/storage/database';
 
-function assertInjectable(tab: Browser.tabs.Tab): asserts tab is Browser.tabs.Tab & { id: number; url: string } {
+type InjectableTab = Browser.tabs.Tab & { id: number; url: string };
+
+function assertInjectable(tab: Browser.tabs.Tab): asserts tab is InjectableTab {
   if (tab.id === undefined || !tab.url || !/^(https?|file):/i.test(tab.url)) {
     throw new Error('Esta página está protegida por el navegador y no puede capturarse.');
   }
 }
 
-async function activeTab(): Promise<Browser.tabs.Tab & { id: number; url: string }> {
+async function activeTab(): Promise<InjectableTab> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab) throw new Error('No se encontró una pestaña activa.');
   assertInjectable(tab);
   return tab;
 }
 
-async function injectCaptureRuntime(tabId: number): Promise<void> {
-  await browser.scripting.executeScript({
-    target: { tabId },
-    files: ['/capture.js'],
-  });
+async function injectCaptureRuntime(tab: InjectableTab): Promise<void> {
+  try {
+    await browser.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['/capture.js'],
+    });
+  } catch (error) {
+    if (tab.url.startsWith('file:')) {
+      throw new Error(
+        'Para capturar archivos locales, activa «Permitir acceso a URL de archivo» en los detalles de la extensión.',
+      );
+    }
+    throw error;
+  }
 }
 
-async function captureVisualPdf(
-  tabId: number,
-  collection: CollectionDraft,
-): Promise<ArrayBuffer> {
-  if (!(await hasDebuggerPermission())) {
-    throw new Error(
-      'Se perdió el permiso de captura visual. Vuelve a iniciar la captura y concédelo nuevamente.',
-    );
+/** Fails when the tab navigated after the page was prepared, so no stale view is stored. */
+async function assertTabUnchanged(tabId: number, expectedUrl: string): Promise<void> {
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
+  if (!tab || tab.url !== expectedUrl) {
+    throw new Error('La página cambió antes de imprimirla. Vuelve a capturar la vista.');
   }
-  return captureTabAsPdf(tabId, collection.printSettings);
 }
 
 async function storeCapture(
@@ -48,7 +55,8 @@ async function storeCapture(
 ): Promise<RuntimeResponse> {
   const collection = await getCollection(collectionId);
   if (!collection) return { ok: false, error: 'La colección ya no existe.' };
-  const faithfulPdf = await captureVisualPdf(tabId, collection);
+  await assertTabUnchanged(tabId, payload.url);
+  const faithfulPdf = await captureTabAsPdf(tabId, collection.printSettings);
   const item = await addCapture(collectionId, payload, faithfulPdf);
   await browser.action.setBadgeBackgroundColor({ color: '#16a34a', tabId });
   await browser.action.setBadgeText({ text: '✓', tabId });
@@ -56,31 +64,22 @@ async function storeCapture(
   return { ok: true, data: item };
 }
 
-async function handleFullCapture(
-  message: Extract<RuntimeMessage, { type: 'capture/full' }>,
+async function startCapture(
+  message: Extract<RuntimeMessage, { type: 'capture/start' }>,
 ): Promise<RuntimeResponse> {
+  if (!(await getCollection(message.collectionId))) {
+    return { ok: false, error: 'La colección ya no existe.' };
+  }
   const tab = await activeTab();
-  await injectCaptureRuntime(tab.id);
-  const response: RuntimeResponse<CapturePayload> = await browser.tabs.sendMessage(tab.id, {
+  await injectCaptureRuntime(tab);
+  // The content script answers at once and reports back with `capture/ready`, so the
+  // service worker never waits on the user inside a single message.
+  return browser.tabs.sendMessage(tab.id, {
     version: MESSAGE_PROTOCOL_VERSION,
-    type: 'content/full',
-  } satisfies RuntimeMessage);
-  if (!response.ok || !response.data) return response;
-  return storeCapture(tab.id, message.collectionId, response.data);
-}
-
-async function handleSelectionStart(
-  message: Extract<RuntimeMessage, { type: 'capture/select' }>,
-): Promise<RuntimeResponse> {
-  const tab = await activeTab();
-  await injectCaptureRuntime(tab.id);
-  await browser.tabs.sendMessage(tab.id, {
-    version: MESSAGE_PROTOCOL_VERSION,
-    type: 'content/select',
+    type: 'content/start',
+    mode: message.mode,
     collectionId: message.collectionId,
-    faithful: true,
   } satisfies RuntimeMessage);
-  return { ok: true };
 }
 
 /** Popup and manager pages: same extension, no tab. */
@@ -114,13 +113,10 @@ async function handleMessage(
   message: RuntimeMessage,
   sender: Browser.runtime.MessageSender,
 ): Promise<RuntimeResponse> {
-  if (message.type === 'capture/full') {
-    return isExtensionPage(sender) ? handleFullCapture(message) : REJECTED;
+  if (message.type === 'capture/start') {
+    return isExtensionPage(sender) ? startCapture(message) : REJECTED;
   }
-  if (message.type === 'capture/select') {
-    return isExtensionPage(sender) ? handleSelectionStart(message) : REJECTED;
-  }
-  if (message.type === 'capture/selection-ready') {
+  if (message.type === 'capture/ready') {
     if (!isCaptureFrame(sender)) return REJECTED;
     if (!isCapturePayload(message.payload) || !sameOrigin(message.payload.url, sender.url)) {
       return { ok: false, error: 'La captura recibida no es válida.' };

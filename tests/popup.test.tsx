@@ -42,7 +42,7 @@ describe('popup', () => {
 
     await user.click(captureButton);
     await waitFor(() => expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'capture/full', faithful: true }),
+      expect.objectContaining({ type: 'capture/start', mode: 'full', collectionId: 'default' }),
     ));
     expect(screen.getByText(/permiso avanzado aceptado al cargar la extensión/i)).toBeVisible();
   });

@@ -4,6 +4,7 @@ import { MAX_COLLECTION_BYTES } from '../../src/domain/limits';
 import { copy } from '../../src/i18n/es';
 import {
   MESSAGE_PROTOCOL_VERSION,
+  type CaptureMode,
   type RuntimeMessage,
   type RuntimeResponse,
 } from '../../src/runtime/messages';
@@ -87,36 +88,25 @@ export function PopupApp() {
     await refresh();
   };
 
-  const capture = async (
-    type: 'capture/full' | 'capture/select',
-  ): Promise<void> => {
+  const capture = async (mode: CaptureMode): Promise<void> => {
     if (!selected) return;
     setBusy(true);
     try {
       await enableVisualCapture();
-      setMessage({
-        text:
-          type === 'capture/full'
-            ? 'Prepara y confirma la captura visual en la página.'
-            : copy.selectionStarted,
-        error: false,
-      });
       const runtimeMessage: RuntimeMessage = {
         version: MESSAGE_PROTOCOL_VERSION,
-        type,
+        type: 'capture/start',
+        mode,
         collectionId: selected.id,
-        faithful: true,
       };
-      const response: RuntimeResponse = await browser.runtime.sendMessage(
-        runtimeMessage,
-      );
+      const response: RuntimeResponse = await browser.runtime.sendMessage(runtimeMessage);
       if (!response.ok) {
         throw new Error(response.error || 'No se pudo iniciar la captura.');
       }
-      if (type === 'capture/full') {
-        setMessage({ text: copy.saved, error: false });
-      }
-      await refresh();
+      setMessage({
+        text: mode === 'full' ? copy.captureStarted : copy.selectionStarted,
+        error: false,
+      });
     } catch (error) {
       setMessage({
         text:
@@ -177,7 +167,7 @@ export function PopupApp() {
             className="button primary"
             aria-label="Capturar web completa"
             disabled={!selected || busy}
-            onClick={() => void capture('capture/full')}
+            onClick={() => void capture('full')}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 3h7l4 4v14H7zM14 3v5h4M4 7v10" />
@@ -188,7 +178,7 @@ export function PopupApp() {
             className="button"
             aria-label="Capturar secciones"
             disabled={!selected || busy}
-            onClick={() => void capture('capture/select')}
+            onClick={() => void capture('select')}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h8v8H8z" />
