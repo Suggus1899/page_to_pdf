@@ -7,9 +7,22 @@ function pageSize(settings: PrintSettings): [number, number] {
   return settings.orientation === 'landscape' ? [base[1], base[0]] : base;
 }
 
+// devwf: standard PDF fonts only cover WinAnsi; unsupported characters (emoji, CJK…)
+// become "?" instead of aborting the export. Embedding a Unicode font would lift this.
+export function toFontText(text: string, font: PDFFont): string {
+  const supported = new Set(font.getCharacterSet());
+  return Array.from(text.normalize('NFC'), (character) => {
+    if (character === '\n') return character;
+    const codePoint = character.codePointAt(0)!;
+    if (supported.has(codePoint)) return character;
+    if (/[\p{M}\p{Cf}]/u.test(character)) return '';
+    return /\s/.test(character) ? ' ' : '?';
+  }).join('');
+}
+
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
   const lines: string[] = [];
-  for (const paragraph of text.split(/\r?\n/)) {
+  for (const paragraph of toFontText(text, font).split(/\r?\n/)) {
     let line = '';
     for (const word of paragraph.split(/\s+/)) {
       const candidate = line ? `${line} ${word}` : word;
@@ -72,7 +85,7 @@ export async function generateFaithfulPdf(
     color: rgb(0.07, 0.14, 0.25),
     lineHeight: 34,
   });
-  cover.drawText(`${request.items.length} vistas web`, {
+  drawLines(cover, wrapText(`${request.items.length} vistas web`, font, 13, size[0] - margin * 2), {
     x: margin,
     y: size[1] * 0.5,
     size: 13,
@@ -128,7 +141,7 @@ export async function generateFaithfulPdf(
       color: rgb(0.15, 0.39, 0.72),
       lineHeight: 13,
     });
-    separator.drawText(`Capturado: ${new Date(item.capturedAt).toLocaleString('es-VE')}`, {
+    drawLines(separator, wrapText(`Capturado: ${new Date(item.capturedAt).toLocaleString('es-VE')}`, font, 9, size[0] - margin * 2), {
       x: margin,
       y: y - 16,
       size: 9,

@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PRINT_SETTINGS, type CaptureItem, type CollectionDraft } from '../src/domain/types';
-import { generateFaithfulPdf } from '../src/export/faithful';
+import { generateFaithfulPdf, toFontText } from '../src/export/faithful';
 import { generateReadablePdf } from '../src/export/readable';
 
 function collection(): CollectionDraft {
@@ -104,6 +104,24 @@ describe('generadores PDF', () => {
     expect(pdf.getPageCount()).toBe(6);
     expect(pdf.getTitle()).toBe('Investigación multivista');
     expect(progress).toHaveBeenLastCalledWith(100, 'PDF fiel listo');
+  });
+
+  it('exporta títulos con emoji y caracteres fuera de WinAnsi', async () => {
+    const bytes = await generateFaithfulPdf(
+      {
+        id: 'faithful-unicode',
+        profile: 'faithful',
+        collection: { ...collection(), name: 'Colección 🚀' },
+        items: [{ item: item('a', 'Docs ✨️ → 日本', 0), pdf: await onePagePdf('A') }],
+      },
+      vi.fn(),
+    );
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(4);
+  });
+
+  it('sustituye solo los caracteres que la fuente no puede codificar', async () => {
+    const font = await (await PDFDocument.create()).embedFont('Helvetica');
+    expect(toFontText('Índice — año ✨️\u202fA', font)).toBe('Índice — año ? A');
   });
 
   it('exporta 50 vistas sin bloquear el generador ni perder separadores', async () => {
