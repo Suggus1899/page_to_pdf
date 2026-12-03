@@ -1,5 +1,6 @@
 import PdfWorker from './pdf.worker?worker';
 import type { PdfWorkerRequest, PdfWorkerResponse } from './types';
+import { copy } from '../i18n/es';
 
 export function createPdfInWorker(
   request: PdfWorkerRequest,
@@ -23,7 +24,7 @@ export function createPdfInWorker(
     });
     worker.addEventListener('error', (event) => {
       finish();
-      reject(new Error(event.message || 'El proceso de exportación se detuvo.'));
+      reject(new Error(event.message || copy.pdf.workerStopped));
     });
 
     const transferables =

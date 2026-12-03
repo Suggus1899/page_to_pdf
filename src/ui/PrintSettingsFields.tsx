@@ -1,4 +1,5 @@
 import type { PrintSettings } from '../domain/types';
+import { copy } from '../i18n/es';
 
 interface PrintSettingsFieldsProps {
   settings: PrintSettings;
@@ -16,42 +17,42 @@ export function PrintSettingsFields({
   settings,
   onChange,
   toggleClassName,
-  scaleLabel = 'Escala',
-  backgroundHint = 'Conserva colores e imágenes.',
+  scaleLabel = copy.settings.scale,
+  backgroundHint = copy.settings.backgroundHint,
 }: PrintSettingsFieldsProps) {
   return (
     <>
       <label className="field">
-        <span>Papel</span>
+        <span>{copy.settings.paper}</span>
         <select
           value={settings.paper}
           onChange={(event) => onChange({ paper: event.target.value as PrintSettings['paper'] })}
         >
-          <option value="letter">Carta</option>
-          <option value="a4">A4</option>
+          <option value="letter">{copy.settings.letter}</option>
+          <option value="a4">{copy.settings.a4}</option>
         </select>
       </label>
       <label className="field">
-        <span>Orientación</span>
+        <span>{copy.settings.orientation}</span>
         <select
           value={settings.orientation}
           onChange={(event) => onChange({
             orientation: event.target.value as PrintSettings['orientation'],
           })}
         >
-          <option value="portrait">Vertical</option>
-          <option value="landscape">Horizontal</option>
+          <option value="portrait">{copy.settings.portrait}</option>
+          <option value="landscape">{copy.settings.landscape}</option>
         </select>
       </label>
       <label className="field">
-        <span>Margen</span>
+        <span>{copy.settings.margin}</span>
         <select
           value={settings.marginInches}
           onChange={(event) => onChange({ marginInches: Number(event.target.value) })}
         >
-          <option value="0.25">Estrecho</option>
-          <option value="0.5">Normal</option>
-          <option value="0.75">Amplio</option>
+          <option value="0.25">{copy.settings.marginNarrow}</option>
+          <option value="0.5">{copy.settings.marginNormal}</option>
+          <option value="0.75">{copy.settings.marginWide}</option>
         </select>
       </label>
       <label className="field">
@@ -71,7 +72,7 @@ export function PrintSettingsFields({
           checked={settings.printBackground}
           onChange={(event) => onChange({ printBackground: event.target.checked })}
         />
-        <span><strong>Imprimir fondos</strong><small>{backgroundHint}</small></span>
+        <span><strong>{copy.settings.printBackground}</strong><small>{backgroundHint}</small></span>
       </label>
     </>
   );

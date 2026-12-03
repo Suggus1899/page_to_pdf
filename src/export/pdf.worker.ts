@@ -3,6 +3,7 @@
 import { generateFaithfulPdf } from './faithful';
 import { generateReadablePdf } from './readable';
 import type { PdfWorkerRequest, PdfWorkerResponse } from './types';
+import { copy } from '../i18n/es';
 
 const worker = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -26,7 +27,7 @@ worker.addEventListener('message', (event: MessageEvent<PdfWorkerRequest>) => {
       worker.postMessage({
         id: request.id,
         type: 'error',
-        error: error instanceof Error ? error.message : 'No se pudo generar el PDF.',
+        error: error instanceof Error ? error.message : copy.pdf.failed,
       } satisfies PdfWorkerResponse);
     });
 });

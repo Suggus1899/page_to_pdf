@@ -15,10 +15,10 @@ import {
   type RuntimeMessage,
   type RuntimeResponse,
 } from '../src/runtime/messages';
+import { copy } from '../src/i18n/es';
 
 // Versioned so a stale runtime from a previous build never swallows new messages.
 const INSTALL_FLAG = `__collectionWebPdfCaptureV${MESSAGE_PROTOCOL_VERSION}`;
-const LIMIT_WARNING = 'La preparación alcanzó el límite de desplazamiento o tiempo.';
 
 interface PreparedCapture {
   payload: CapturePayload;
@@ -48,7 +48,7 @@ async function prepareCapture(mode: CaptureMode): Promise<PreparedCapture | unde
     };
   }
 
-  if (summary.reachedLimit) prepared.payload.warnings.push(LIMIT_WARNING);
+  if (summary.reachedLimit) prepared.payload.warnings.push(copy.extraction.limitReached);
   return prepared;
 }
 
@@ -66,7 +66,7 @@ async function runCapture(mode: CaptureMode, collectionId: string): Promise<void
         payload: prepared.payload,
       } satisfies RuntimeMessage);
       showPageToast(
-        response.ok ? 'Vista guardada en la colección.' : response.error || 'No se pudo guardar.',
+        response.ok ? copy.page.saved : response.error || copy.errors.saveFailed,
         !response.ok,
       );
     } finally {
@@ -74,7 +74,7 @@ async function runCapture(mode: CaptureMode, collectionId: string): Promise<void
     }
   } catch (error) {
     removePrintSurface();
-    showPageToast(error instanceof Error ? error.message : 'No se pudo capturar la vista.', true);
+    showPageToast(error instanceof Error ? error.message : copy.errors.captureFailed, true);
   }
 }
 
@@ -87,7 +87,7 @@ export default defineUnlistedScript(() => {
   browser.runtime.onMessage.addListener((value: unknown, _sender, sendResponse) => {
     if (!isRuntimeMessage(value) || value.type !== 'content/start') return undefined;
     if (running) {
-      sendResponse({ ok: false, error: 'Ya hay una captura en curso en esta página.' } satisfies RuntimeResponse);
+      sendResponse({ ok: false, error: copy.errors.captureInProgress } satisfies RuntimeResponse);
       return undefined;
     }
     running = true;

@@ -6,6 +6,7 @@ import type {
   SemanticLink,
 } from '../domain/types';
 import { safeLinkUrl } from '../utils/url';
+import { copy } from '../i18n/es';
 
 const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
 // Page chrome is skipped during traversal, but kept when the user selects it explicitly.
@@ -114,7 +115,7 @@ function blockForElement(element: Element): SemanticBlock | undefined {
     const sourceUrl = image.currentSrc || image.src;
     return {
       type: 'figure',
-      alt: normalizeText(image.alt) || 'Imagen sin texto alternativo',
+      alt: normalizeText(image.alt) || copy.extraction.imageWithoutAlt,
       ...(sourceUrl ? { sourceUrl } : {}),
     };
   }
@@ -124,7 +125,7 @@ function blockForElement(element: Element): SemanticBlock | undefined {
     const sourceUrl = image?.currentSrc || image?.src;
     return {
       type: 'figure',
-      alt: normalizeText(image?.alt) || caption || 'Figura',
+      alt: normalizeText(image?.alt) || caption || copy.extraction.figure,
       ...(caption ? { caption } : {}),
       ...(sourceUrl ? { sourceUrl } : {}),
     };
@@ -134,8 +135,8 @@ function blockForElement(element: Element): SemanticBlock | undefined {
     const url = safeLinkUrl(iframe.src);
     return {
       type: 'paragraph',
-      text: `[Contenido incrustado no capturado: ${iframe.title || iframe.src || 'iframe'}]`,
-      links: url ? [{ label: iframe.title || 'Contenido incrustado', url }] : [],
+      text: copy.extraction.embeddedNotCaptured(iframe.title || iframe.src || 'iframe'),
+      links: url ? [{ label: iframe.title || copy.extraction.embedded, url }] : [],
     };
   }
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) {
@@ -162,9 +163,9 @@ async function imageToDataUrl(sourceUrl: string): Promise<string | undefined> {
       const reader = new FileReader();
       reader.addEventListener('load', () => {
         if (typeof reader.result === 'string') resolve(reader.result);
-        else reject(new Error('La imagen no produjo un resultado legible.'));
+        else reject(new Error(copy.errors.imageUnreadable));
       }, { once: true });
-      reader.addEventListener('error', () => reject(reader.error ?? new Error('No se pudo leer la imagen.')), { once: true });
+      reader.addEventListener('error', () => reject(reader.error ?? new Error(copy.errors.imageReadFailed)), { once: true });
       reader.readAsDataURL(blob);
     });
   } catch {
@@ -281,6 +282,6 @@ export async function extractSemanticDocument(
     },
     scope,
     document: semanticDocument,
-    warnings: blocks.length === 0 ? ['No se encontró contenido legible en la selección.'] : [],
+    warnings: blocks.length === 0 ? [copy.extraction.noReadableContent] : [],
   };
 }

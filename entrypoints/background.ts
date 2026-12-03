@@ -8,18 +8,19 @@ import {
   type RuntimeResponse,
 } from '../src/runtime/messages';
 import { addCapture, ensureDefaultCollection, getCollection } from '../src/storage/database';
+import { copy } from '../src/i18n/es';
 
 type InjectableTab = Browser.tabs.Tab & { id: number; url: string };
 
 function assertInjectable(tab: Browser.tabs.Tab): asserts tab is InjectableTab {
   if (tab.id === undefined || !tab.url || !/^(https?|file):/i.test(tab.url)) {
-    throw new Error('Esta página está protegida por el navegador y no puede capturarse.');
+    throw new Error(copy.errors.restrictedPage);
   }
 }
 
 async function activeTab(): Promise<InjectableTab> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  if (!tab) throw new Error('No se encontró una pestaña activa.');
+  if (!tab) throw new Error(copy.errors.noActiveTab);
   assertInjectable(tab);
   return tab;
 }
@@ -32,9 +33,7 @@ async function injectCaptureRuntime(tab: InjectableTab): Promise<void> {
     });
   } catch (error) {
     if (tab.url.startsWith('file:')) {
-      throw new Error(
-        'Para capturar archivos locales, activa «Permitir acceso a URL de archivo» en los detalles de la extensión.',
-      );
+      throw new Error(copy.errors.fileAccess);
     }
     throw error;
   }
@@ -59,7 +58,7 @@ async function assertTabUnchanged(tabId: number, expectedUrl: string): Promise<v
   const tab = await browser.tabs.get(tabId).catch(() => undefined);
   const current = withoutHash(tab?.url);
   if (!current || current !== withoutHash(expectedUrl)) {
-    throw new Error('La página cambió antes de imprimirla. Vuelve a capturar la vista.');
+    throw new Error(copy.errors.pageChanged);
   }
 }
 
@@ -69,7 +68,7 @@ async function storeCapture(
   payload: CapturePayload,
 ): Promise<RuntimeResponse> {
   const collection = await getCollection(collectionId);
-  if (!collection) return { ok: false, error: 'La colección ya no existe.' };
+  if (!collection) return { ok: false, error: copy.errors.collectionMissing };
   await assertTabUnchanged(tabId, payload.url);
   const faithfulPdf = await captureTabAsPdf(tabId, collection.printSettings);
   const item = await addCapture(collectionId, payload, faithfulPdf);
@@ -83,7 +82,7 @@ async function startCapture(
   message: Extract<RuntimeMessage, { type: 'capture/start' }>,
 ): Promise<RuntimeResponse> {
   if (!(await getCollection(message.collectionId))) {
-    return { ok: false, error: 'La colección ya no existe.' };
+    return { ok: false, error: copy.errors.collectionMissing };
   }
   const tab = await activeTab();
   await injectCaptureRuntime(tab);
@@ -122,7 +121,7 @@ function sameOrigin(a: string, b: string | undefined): boolean {
   }
 }
 
-const REJECTED: RuntimeResponse = { ok: false, error: 'Mensaje no autorizado.' };
+const REJECTED: RuntimeResponse = { ok: false, error: copy.errors.unauthorized };
 
 async function handleMessage(
   message: RuntimeMessage,
@@ -134,11 +133,11 @@ async function handleMessage(
   if (message.type === 'capture/ready') {
     if (!isCaptureFrame(sender)) return REJECTED;
     if (!isCapturePayload(message.payload) || !sameOrigin(message.payload.url, sender.url)) {
-      return { ok: false, error: 'La captura recibida no es válida.' };
+      return { ok: false, error: copy.errors.invalidCapture };
     }
     return storeCapture(sender.tab.id, message.collectionId, message.payload);
   }
-  return { ok: false, error: 'Mensaje no reconocido por el coordinador.' };
+  return { ok: false, error: copy.errors.unknownMessage };
 }
 
 export default defineBackground(() => {
@@ -151,7 +150,7 @@ export default defineBackground(() => {
     void handleMessage(value, sender)
       .catch((error: unknown): RuntimeResponse => ({
         ok: false,
-        error: error instanceof Error ? error.message : 'Ocurrió un error inesperado.',
+        error: error instanceof Error ? error.message : copy.common.unexpected,
       }))
       .then(sendResponse);
     return true;

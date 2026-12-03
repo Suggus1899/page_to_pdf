@@ -24,7 +24,7 @@ La extensión no rastrea el sitio automáticamente: tú decides qué páginas o 
 - Administrador para renombrar, previsualizar, reordenar, eliminar y volver a exportar vistas.
 - PDF visual con portada, índice enlazado, separadores, URL y fecha de captura.
 - Versión secundaria para lectura por IA con encabezados, párrafos, tablas, listas, código, enlaces y metadatos.
-- Interfaz en español; el nombre y la descripción de la extensión también están en inglés. Las fechas usan el idioma del navegador.
+- Interfaz en español con todos los textos centralizados en `src/i18n/es.ts`, listos para añadir otro idioma; el nombre y la descripción de la extensión también están en inglés. Las fechas usan el idioma del navegador.
 
 ## Cómo funciona
 

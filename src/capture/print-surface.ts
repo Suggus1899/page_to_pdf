@@ -1,4 +1,5 @@
 const PRINT_SURFACE_ID = '__collection_web_pdf_print_surface__';
+import { copy } from '../i18n/es';
 const PRINT_STYLE_ID = '__collection_web_pdf_print_style__';
 
 const STYLE_PROPERTIES = [
@@ -71,18 +72,18 @@ function cloneNodeWithStyles(node: Node, excluded: ReadonlySet<Element>): Node |
     try {
       const image = document.createElement('img');
       image.src = node.toDataURL('image/png');
-      image.alt = node.getAttribute('aria-label') || 'Contenido de canvas';
+      image.alt = node.getAttribute('aria-label') || copy.extraction.canvas;
       return image;
     } catch {
       const placeholder = document.createElement('p');
-      placeholder.textContent = '[Canvas no disponible]';
+      placeholder.textContent = copy.extraction.canvasUnavailable;
       return placeholder;
     }
   }
 
   if (node instanceof HTMLIFrameElement) {
     const placeholder = document.createElement('p');
-    placeholder.textContent = `[Contenido incrustado no capturado: ${node.title || node.src || 'iframe'}]`;
+    placeholder.textContent = copy.extraction.embeddedNotCaptured(node.title || node.src || 'iframe');
     return placeholder;
   }
 
@@ -143,7 +144,7 @@ export function installPrintSurface(html: string): () => void {
   removePrintSurface();
   const surface = document.createElement('div');
   surface.id = PRINT_SURFACE_ID;
-  surface.setAttribute('aria-label', 'Superficie temporal de impresión');
+  surface.setAttribute('aria-label', copy.extraction.printSurface);
   surface.innerHTML = html;
   surface.style.cssText =
     'display:block!important;position:absolute!important;inset:0 auto auto 0!important;width:100%!important;min-height:100%!important;z-index:2147483646!important;background:white!important;overflow:visible!important;';

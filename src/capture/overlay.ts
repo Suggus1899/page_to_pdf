@@ -1,5 +1,6 @@
 import type { PreparationSummary } from './auto-scroll';
 import { buildStyledSelectionHtml } from './print-surface';
+import { copy } from '../i18n/es';
 
 export interface SelectionResult {
   included: Element[];
@@ -106,18 +107,18 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
   const panel = document.createElement('section');
   panel.className = 'panel';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Selector de secciones');
+  panel.setAttribute('aria-label', copy.page.selectorLabel);
   panel.innerHTML = `
     <div class="row">
-      <strong class="status" aria-live="polite">Modo incluir · 0 bloques</strong>
-      <button class="secondary include" type="button">Incluir</button>
-      <button class="secondary exclude" type="button">Excluir</button>
-      <button class="secondary undo" type="button">Deshacer</button>
-      <button class="danger cancel" type="button">Cancelar</button>
-      <button class="primary preview-button" type="button">Vista previa</button>
+      <strong class="status" aria-live="polite">${copy.page.initialStatus}</strong>
+      <button class="secondary include" type="button">${copy.page.include}</button>
+      <button class="secondary exclude" type="button">${copy.page.exclude}</button>
+      <button class="secondary undo" type="button">${copy.page.undo}</button>
+      <button class="danger cancel" type="button">${copy.common.cancel}</button>
+      <button class="primary preview-button" type="button">${copy.page.preview}</button>
     </div>
-    <div class="hint">Pasa el cursor y haz clic en el contenido. Usa Excluir para quitar subbloques. Esc cancela.</div>
-    <div class="hint">Teclado: flechas para moverte entre bloques (↑ padre, ↓ hijo, ← → hermanos), Intro para marcar.</div>
+    <div class="hint">${copy.page.mouseHint}</div>
+    <div class="hint">${copy.page.keyboardHint}</div>
     <div class="hint cursor" aria-live="polite"></div>
   `;
   root.append(markers, panel);
@@ -138,7 +139,7 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
   const previewButton = panel.querySelector<HTMLButtonElement>('.preview-button')!;
 
   const updateStatus = (): void => {
-    status.textContent = `Modo ${mode === 'include' ? 'incluir' : 'excluir'} · ${included.length} incluidos · ${excluded.length} excluidos`;
+    status.textContent = copy.page.status(mode, included.length, excluded.length);
     includeButton.className = mode === 'include' ? 'primary include' : 'secondary include';
     excludeButton.className = mode === 'exclude' ? 'danger exclude' : 'secondary exclude';
     previewButton.disabled = included.length === 0;
@@ -156,8 +157,8 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
 
   const renderMarkers = (): void => {
     markers.replaceChildren();
-    included.forEach((element) => addMarker(element, '', `Incluido: ${describeSelectedElement(element)}`));
-    excluded.forEach((element) => addMarker(element, 'exclude', `Excluido: ${describeSelectedElement(element)}`));
+    included.forEach((element) => addMarker(element, '', copy.page.includedMarker(describeSelectedElement(element))));
+    excluded.forEach((element) => addMarker(element, 'exclude', copy.page.excludedMarker(describeSelectedElement(element))));
     if (hover && !included.includes(hover) && !excluded.includes(hover)) {
       addMarker(hover, 'hover', describeSelectedElement(hover));
     }
@@ -218,7 +219,7 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
     // Focus leaves the panel so Enter marks the block instead of pressing a button.
     (root.activeElement as HTMLElement | null)?.blur();
     next.scrollIntoView?.({ block: 'nearest' });
-    cursorStatus.textContent = `Bloque actual: ${describeSelectedElement(next)}`;
+    cursorStatus.textContent = copy.page.cursor(describeSelectedElement(next));
     renderMarkers();
     return true;
   };
@@ -278,14 +279,14 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
       const preview = document.createElement('section');
       preview.className = 'preview';
       preview.setAttribute('role', 'dialog');
-      preview.setAttribute('aria-label', 'Vista previa de la selección');
+      preview.setAttribute('aria-label', copy.page.previewLabel);
       preview.innerHTML = `
         <header>
-          <strong>Vista previa · ${included.length} incluidos · ${excluded.length} excluidos</strong>
-          <button class="secondary back" type="button">Volver</button>
-          <button class="primary save" type="button">Guardar vista</button>
+          <strong>${copy.page.previewTitle(included.length, excluded.length)}</strong>
+          <button class="secondary back" type="button">${copy.page.back}</button>
+          <button class="primary save" type="button">${copy.common.saveView}</button>
         </header>
-        <iframe title="Contenido seleccionado" sandbox=""></iframe>
+        <iframe title="${copy.page.previewFrame}" sandbox=""></iframe>
       `;
       const frame = preview.querySelector<HTMLIFrameElement>('iframe')!;
       frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body>${html}</body></html>`;
@@ -334,17 +335,17 @@ export function confirmPreparedCapture(summary: PreparationSummary): Promise<boo
   const panel = document.createElement('section');
   panel.className = 'panel';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Confirmar captura');
+  panel.setAttribute('aria-label', copy.page.confirmLabel);
   panel.innerHTML = `
     <div class="row">
       <div class="status">
-        <strong>La página está preparada</strong><br>
-        <span>${summary.scrollableAreas} áreas · ${summary.scrollSteps} pasos · ${Math.round(summary.finalDocumentHeight / 100) / 10} mil px</span>
+        <strong>${copy.page.ready}</strong><br>
+        <span>${copy.page.readySummary(summary.scrollableAreas, summary.scrollSteps, Math.round(summary.finalDocumentHeight / 100) / 10)}</span>
       </div>
-      <button class="danger cancel" type="button">Cancelar</button>
-      <button class="primary save" type="button">Guardar vista</button>
+      <button class="danger cancel" type="button">${copy.common.cancel}</button>
+      <button class="primary save" type="button">${copy.common.saveView}</button>
     </div>
-    <div class="hint">${summary.reachedLimit ? 'Se alcanzó el límite de preparación; revisa que esté todo lo que necesitas.' : 'El contenido dejó de crecer y el scroll original fue restaurado.'}</div>
+    <div class="hint">${summary.reachedLimit ? copy.page.limitHint : copy.page.stableHint}</div>
   `;
   root.append(style, panel);
 

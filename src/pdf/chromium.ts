@@ -1,4 +1,5 @@
 import type { PrintSettings } from '../domain/types';
+import { copy } from '../i18n/es';
 
 const PROTOCOL_VERSION = '1.3';
 
@@ -54,7 +55,7 @@ export async function captureTabAsPdf(
   settings: PrintSettings,
 ): Promise<ArrayBuffer> {
   if (!(await hasDebuggerPermission())) {
-    throw new Error('El PDF visual necesita el permiso de captura avanzada.');
+    throw new Error(copy.printer.permissionMissing);
   }
 
   const target: chrome.debugger.Debuggee = { tabId };
@@ -65,11 +66,11 @@ export async function captureTabAsPdf(
     if (source.tabId !== tabId) return;
     const frame = (params as { frame?: { parentId?: string } } | undefined)?.frame;
     if (method === 'Page.frameNavigated' && frame && !frame.parentId) {
-      interruption = 'La página navegó durante la captura; no se guardó la vista.';
+      interruption = copy.printer.navigated;
     }
   };
   const onDetach = (source: chrome.debugger.Debuggee): void => {
-    if (source.tabId === tabId) interruption ??= 'La captura se interrumpió porque se cerró la depuración.';
+    if (source.tabId === tabId) interruption ??= copy.printer.detached;
   };
   chrome.debugger.onEvent.addListener(onEvent);
   chrome.debugger.onDetach.addListener(onDetach);
@@ -100,15 +101,15 @@ export async function captureTabAsPdf(
       transferMode: 'ReturnAsBase64',
     })) as PrintToPdfResult;
     if (interruption) throw new Error(interruption);
-    if (!result.data) throw new Error('El navegador no devolvió datos PDF.');
+    if (!result.data) throw new Error(copy.printer.noData);
     return decodeBase64(result.data);
   } catch (error) {
     if (interruption) throw new Error(interruption);
     const message = error instanceof Error ? error.message : String(error);
     if (/another debugger|already attached|debugger is already/i.test(message)) {
-      throw new Error('Cierra DevTools en esta pestaña y vuelve a intentar el PDF visual.');
+      throw new Error(copy.printer.devtoolsOpen);
     }
-    throw new Error(`No se pudo crear el PDF visual: ${message}`);
+    throw new Error(copy.printer.failed(message));
   } finally {
     chrome.debugger.onEvent.removeListener(onEvent);
     chrome.debugger.onDetach.removeListener(onDetach);

@@ -4,6 +4,7 @@ import pdfFonts from 'pdfmake/build/vfs_fonts';
 import { formatDateTime } from '../utils/format';
 import type { PrintSettings } from '../domain/types';
 import type { PdfWorkerRequest } from './types';
+import { copy } from '../i18n/es';
 
 function pageSize(settings: PrintSettings): [number, number] {
   const base: [number, number] = settings.paper === 'a4' ? [595.28, 841.89] : [612, 792];
@@ -16,7 +17,7 @@ const ROBOTO = pdfFonts as unknown as Record<string, string>;
 
 function fontBytes(name: 'Roboto-Regular.ttf' | 'Roboto-Medium.ttf'): Uint8Array {
   const base64 = ROBOTO[name];
-  if (!base64) throw new Error(`Falta la fuente ${name} en el paquete.`);
+  if (!base64) throw new Error(copy.pdf.missingFont(name));
   return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
 }
 
@@ -109,12 +110,12 @@ export async function generateFaithfulPdf(
   request: Extract<PdfWorkerRequest, { profile: 'faithful' }>,
   onProgress: (percent: number, label: string) => void,
 ): Promise<ArrayBuffer> {
-  onProgress(5, 'Leyendo fragmentos fieles');
+  onProgress(5, copy.pdf.readingVisual);
   const sourceDocuments = [];
   for (let index = 0; index < request.items.length; index += 1) {
     const source = await PDFDocument.load(request.items[index]!.pdf);
     sourceDocuments.push(source);
-    onProgress(5 + Math.round(((index + 1) / request.items.length) * 15), `Leyendo vista ${index + 1}`);
+    onProgress(5 + Math.round(((index + 1) / request.items.length) * 15), copy.pdf.readingView(index + 1));
   }
 
   const output = await PDFDocument.create();
@@ -132,7 +133,7 @@ export async function generateFaithfulPdf(
     color: rgb(0.07, 0.14, 0.25),
     lineHeight: 34,
   });
-  drawLines(cover, wrapText(`${request.items.length} vistas web`, font, 13, size[0] - margin * 2), {
+  drawLines(cover, wrapText(copy.pdf.webViews(request.items.length), font, 13, size[0] - margin * 2), {
     x: margin,
     y: size[1] * 0.5,
     size: 13,
@@ -152,12 +153,12 @@ export async function generateFaithfulPdf(
   const tocRows: Array<{ page: PDFPage; y: number }> = [];
   for (let pageIndex = 0; pageIndex < tocPageCount; pageIndex += 1) {
     const page = output.addPage(size);
-    page.drawText('Índice', { x: margin, y: size[1] - margin - 8, size: 24, font: bold });
+    page.drawText(toFontText(copy.pdf.toc, bold), { x: margin, y: size[1] - margin - 8, size: 24, font: bold });
     let y = size[1] - margin - 44;
     const slice = request.items.slice(pageIndex * rowsPerTocPage, (pageIndex + 1) * rowsPerTocPage);
     slice.forEach(({ item }, rowIndex) => {
       const absoluteIndex = pageIndex * rowsPerTocPage + rowIndex;
-      const title = wrapText(item.title, font, 10, size[0] - margin * 2 - 48)[0] || 'Vista';
+      const title = wrapText(item.title, font, 10, size[0] - margin * 2 - 48)[0] || copy.pdf.view;
       page.drawText(title.slice(0, 100), { x: margin, y, size: 10, font });
       page.drawText(String(starts[absoluteIndex]), {
         x: size[0] - margin - 24,
@@ -192,7 +193,7 @@ export async function generateFaithfulPdf(
       color: rgb(0.15, 0.39, 0.72),
       lineHeight: 13,
     });
-    drawLines(separator, wrapText(`Capturado: ${formatDateTime(item.capturedAt)}`, font, 9, size[0] - margin * 2), {
+    drawLines(separator, wrapText(copy.pdf.capturedAt(formatDateTime(item.capturedAt)), font, 9, size[0] - margin * 2), {
       x: margin,
       y: y - 16,
       size: 9,
@@ -203,15 +204,15 @@ export async function generateFaithfulPdf(
     const source = sourceDocuments[index]!;
     const copied = await output.copyPages(source, source.getPageIndices());
     copied.forEach((page) => output.addPage(page));
-    onProgress(25 + Math.round(((index + 1) / request.items.length) * 65), `Combinando vista ${index + 1}`);
+    onProgress(25 + Math.round(((index + 1) / request.items.length) * 65), copy.pdf.mergingView(index + 1));
   }
 
   output.setTitle(request.collection.name);
-  output.setSubject('Colección de capturas fieles de vistas web');
-  output.setCreator('Colección Web PDF');
+  output.setSubject(copy.pdf.visualSubject);
+  output.setCreator(copy.appName);
   output.setProducer('pdf-lib');
   output.setCreationDate(new Date());
   const bytes = await output.save({ useObjectStreams: true, objectsPerTick: 50 });
-  onProgress(100, 'PDF fiel listo');
+  onProgress(100, copy.pdf.visualReady);
   return new Uint8Array(bytes).slice().buffer;
 }

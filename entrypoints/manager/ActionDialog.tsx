@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { copy } from '../../src/i18n/es';
 
 export interface DialogOptions {
   title: string;
@@ -61,7 +62,7 @@ export function ActionDialog({ request, onDone }: { request: DialogRequest; onDo
         ) : null}
         <div className="action-dialog-buttons">
           <button type="button" className="button" onClick={() => onDone(null)}>
-            Cancelar
+            {copy.common.cancel}
           </button>
           <button
             type="submit"
