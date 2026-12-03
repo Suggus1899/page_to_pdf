@@ -17,14 +17,14 @@ La extensión no rastrea el sitio automáticamente: tú decides qué páginas o 
 ## Funciones actuales
 
 - Captura visual de una página completa con imágenes, estilos, fondos, enlaces y texto seleccionable.
-- Selección de múltiples secciones y exclusiones internas mediante una interfaz aislada con Shadow DOM.
+- Selección de múltiples secciones y exclusiones internas mediante una interfaz aislada con Shadow DOM, usable también con teclado (flechas para moverse entre bloques e Intro para marcarlos).
 - Preparación de contenido dinámico con auto-scroll acotado y restauración de la posición original.
 - Colecciones persistentes sin límite de vistas y con un máximo local de 300 MB cada una.
 - Capturas inmutables: dos estados distintos con la misma URL se conservan como elementos independientes.
 - Administrador para renombrar, previsualizar, reordenar, eliminar y volver a exportar vistas.
-- PDF visual con portada, índice, separadores, URL y fecha de captura.
+- PDF visual con portada, índice enlazado, separadores, URL y fecha de captura.
 - Versión secundaria para lectura por IA con encabezados, párrafos, tablas, listas, código, enlaces y metadatos.
-- Interfaz en español preparada para internacionalización.
+- Interfaz en español con todos los textos centralizados en `src/i18n/es.ts`, listos para añadir otro idioma; el nombre y la descripción de la extensión también están en inglés. Las fechas usan el idioma del navegador.
 
 ## Cómo funciona
 
@@ -35,7 +35,14 @@ La extensión no rastrea el sitio automáticamente: tú decides qué páginas o 
 5. Repite el proceso para otras rutas, filtros o estados.
 6. Abre el administrador, ajusta el orden y exporta el PDF visual o la versión IA.
 
-El PDF visual se genera con `Page.printToPDF` mediante la API `debugger` de Chromium. Si el permiso no está disponible, DevTools ya usa la pestaña o la navegación cambia durante el proceso, la captura se cancela sin guardar una vista parcial.
+El PDF visual se genera con `Page.printToPDF` mediante la API `debugger` de Chromium. Si el permiso no está disponible, DevTools ya usa la pestaña o la página navega entre la preparación y la impresión, la captura se cancela sin guardar una vista parcial.
+
+Para capturar archivos locales (`file://`), activa **Permitir acceso a URL de archivo** en los detalles de la extensión.
+
+### Limitaciones conocidas
+
+- Portada, índice y separadores del PDF visual, y la versión IA, usan Roboto: admiten latín, griego y cirílico, pero los emoji y la escritura CJK de esos textos se muestran como `?` en el PDF visual (y sin glifo en la versión IA). Las páginas capturadas no se ven afectadas.
+- Los `iframe` de otros orígenes no se capturan en la versión IA ni en las secciones; se sustituyen por un aviso con su enlace.
 
 ## Privacidad
 

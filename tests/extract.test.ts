@@ -69,4 +69,52 @@ describe('extracción semántica', () => {
     expect(result.document.blocks).toHaveLength(0);
     expect(result.warnings).toHaveLength(1);
   });
+
+  it('conserva el orden del texto con elementos en línea', async () => {
+    document.body.innerHTML =
+      '<div id="a">Hola <b>mundo</b>, ver <a href="/x">enlace</a> otra vez<div>Bloque</div>Final</div>';
+    const root = document.querySelector('#a');
+    if (!root) throw new Error('Fixture inválido');
+    const result = await extractSemanticDocument([root], [], { kind: 'full-page' });
+    expect(result.document.blocks).toEqual([
+      {
+        type: 'paragraph',
+        text: 'Hola mundo, ver enlace otra vez',
+        links: [{ label: 'enlace', url: 'https://example.test/x' }],
+      },
+      { type: 'paragraph', text: 'Bloque', links: [] },
+      { type: 'paragraph', text: 'Final', links: [] },
+    ]);
+  });
+
+  it('respeta exclusiones dentro de elementos en línea', async () => {
+    document.body.innerHTML = '<div id="a">Uno <span>dos <b id="x">secreto</b></span> tres</div>';
+    const root = document.querySelector('#a');
+    const excluded = document.querySelector('#x');
+    if (!root || !excluded) throw new Error('Fixture inválido');
+    const result = await extractSemanticDocument([root], [excluded], { kind: 'full-page' });
+    expect(JSON.stringify(result.document.blocks)).not.toContain('secreto');
+    expect(JSON.stringify(result.document.blocks)).toContain('tres');
+  });
+
+  it('extrae navegación cuando el usuario la selecciona explícitamente', async () => {
+    const nav = document.querySelector('nav');
+    if (!nav) throw new Error('Fixture inválido');
+    const result = await extractSemanticDocument([nav], [], {
+      kind: 'selection',
+      included: ['nav'],
+      excluded: [],
+    });
+    expect(result.document.blocks).toEqual([
+      { type: 'paragraph', text: 'Menú que debe omitirse', links: [] },
+    ]);
+  });
+
+  it('conserva etiquetas que no envuelven controles', async () => {
+    document.body.innerHTML = '<div id="a"><label>Total: <b>42</b></label></div>';
+    const root = document.querySelector('#a');
+    if (!root) throw new Error('Fixture inválido');
+    const result = await extractSemanticDocument([root], [], { kind: 'full-page' });
+    expect(result.document.blocks).toEqual([{ type: 'paragraph', text: 'Total: 42', links: [] }]);
+  });
 });

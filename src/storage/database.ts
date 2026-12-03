@@ -11,6 +11,7 @@ import {
 import {
   assertCollectionCapacity,
 } from '../domain/limits';
+import { copy } from '../i18n/es';
 
 interface CollectionWebDb extends DBSchema {
   collections: {
@@ -85,13 +86,12 @@ export async function createCollection(name: string): Promise<CollectionDraft> {
   const now = new Date().toISOString();
   const collection: CollectionDraft = {
     id: crypto.randomUUID(),
-    name: name.trim() || 'Mi colección',
+    name: name.trim() || copy.storage.unnamedCollection,
     createdAt: now,
     updatedAt: now,
     itemCount: 0,
     bytesUsed: 0,
     status: 'ready',
-    captureFaithful: true,
     printSettings: { ...DEFAULT_PRINT_SETTINGS },
   };
   await (await getDatabase()).put('collections', collection);
@@ -111,13 +111,12 @@ export async function ensureDefaultCollection(): Promise<CollectionDraft> {
   const now = new Date().toISOString();
   const collection: CollectionDraft = {
     id: 'default',
-    name: 'Mi primera colección',
+    name: copy.storage.defaultCollection,
     createdAt: now,
     updatedAt: now,
     itemCount: 0,
     bytesUsed: 0,
     status: 'ready',
-    captureFaithful: true,
     printSettings: { ...DEFAULT_PRINT_SETTINGS },
   };
   await store.add(collection);
@@ -127,13 +126,13 @@ export async function ensureDefaultCollection(): Promise<CollectionDraft> {
 
 export async function updateCollection(
   id: string,
-  patch: Partial<Pick<CollectionDraft, 'name' | 'captureFaithful'>> & {
+  patch: Partial<Pick<CollectionDraft, 'name'>> & {
     printSettings?: Partial<PrintSettings>;
   },
 ): Promise<CollectionDraft> {
   const database = await getDatabase();
   const collection = await database.get('collections', id);
-  if (!collection) throw new Error('La colección ya no existe.');
+  if (!collection) throw new Error(copy.errors.collectionMissing);
 
   const updated: CollectionDraft = {
     ...collection,
@@ -166,7 +165,7 @@ export async function addCapture(
     'readwrite',
   );
   const collection = await transaction.objectStore('collections').get(collectionId);
-  if (!collection) throw new Error('La colección ya no existe.');
+  if (!collection) throw new Error(copy.errors.collectionMissing);
   const readableBytes = semanticBytes(payload.document);
   const faithfulBytes = faithfulPdf?.byteLength ?? 0;
   const bytesUsed = readableBytes + faithfulBytes;
@@ -225,7 +224,7 @@ export async function addCapture(
 export async function renameCaptureItem(itemId: string, title: string): Promise<void> {
   const database = await getDatabase();
   const item = await database.get('items', itemId);
-  if (!item) throw new Error('La vista ya no existe.');
+  if (!item) throw new Error(copy.errors.viewMissing);
   await database.put('items', { ...item, title: title.trim() || item.title });
 }
 
@@ -238,14 +237,14 @@ export async function reorderCaptureItems(
   const items = await transaction.objectStore('items').index('by-collection').getAll(collectionId);
   const currentIds = new Set(items.map((item) => item.id));
   if (currentIds.size !== orderedIds.length || orderedIds.some((id) => !currentIds.has(id))) {
-    throw new Error('El orden recibido no coincide con las vistas de la colección.');
+    throw new Error(copy.errors.reorderMismatch);
   }
 
   const itemMap = new Map(items.map((item) => [item.id, item]));
   await Promise.all(
     orderedIds.map((id, position) => {
       const item = itemMap.get(id);
-      if (!item) throw new Error('La vista ya no existe.');
+      if (!item) throw new Error(copy.errors.viewMissing);
       return transaction.objectStore('items').put({ ...item, position });
     }),
   );

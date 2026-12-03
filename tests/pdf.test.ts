@@ -1,7 +1,7 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PRINT_SETTINGS, type CaptureItem, type CollectionDraft } from '../src/domain/types';
-import { generateFaithfulPdf } from '../src/export/faithful';
+import { embedUnicodeFonts, generateFaithfulPdf, toFontText } from '../src/export/faithful';
 import { generateReadablePdf } from '../src/export/readable';
 
 function collection(): CollectionDraft {
@@ -13,7 +13,6 @@ function collection(): CollectionDraft {
     itemCount: 2,
     bytesUsed: 0,
     status: 'ready',
-    captureFaithful: true,
     printSettings: { ...DEFAULT_PRINT_SETTINGS },
   };
 }
@@ -102,8 +101,34 @@ describe('generadores PDF', () => {
 
     const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBe(6);
+    const tocLinks = pdf.getPage(1).node.Annots()?.asArray() ?? [];
+    expect(tocLinks).toHaveLength(2);
+    const separators = [pdf.getPage(2).ref, pdf.getPage(4).ref];
+    tocLinks.forEach((reference, index) => {
+      const annotation = pdf.context.lookup(reference, PDFDict);
+      const destination = annotation.lookup(PDFName.of('Dest'), PDFArray);
+      expect(destination.get(0)).toBe(separators[index]);
+    });
     expect(pdf.getTitle()).toBe('Investigación multivista');
     expect(progress).toHaveBeenLastCalledWith(100, 'PDF fiel listo');
+  });
+
+  it('exporta títulos con emoji y caracteres fuera de WinAnsi', async () => {
+    const bytes = await generateFaithfulPdf(
+      {
+        id: 'faithful-unicode',
+        profile: 'faithful',
+        collection: { ...collection(), name: 'Colección 🚀' },
+        items: [{ item: item('a', 'Docs ✨️ → 日本 Привет', 0), pdf: await onePagePdf('A') }],
+      },
+      vi.fn(),
+    );
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(4);
+  });
+
+  it('conserva griego y cirílico y sustituye solo lo que la fuente no tiene', async () => {
+    const { font } = await embedUnicodeFonts(await PDFDocument.create());
+    expect(toFontText('Índice — Ωμέγα Привет ✨️\u202fA', font)).toBe('Índice — Ωμέγα Привет ? A');
   });
 
   it('exporta 50 vistas sin bloquear el generador ni perder separadores', async () => {

@@ -4,6 +4,7 @@ import { MAX_COLLECTION_BYTES } from '../../src/domain/limits';
 import { copy } from '../../src/i18n/es';
 import {
   MESSAGE_PROTOCOL_VERSION,
+  type CaptureMode,
   type RuntimeMessage,
   type RuntimeResponse,
 } from '../../src/runtime/messages';
@@ -13,6 +14,7 @@ import {
   listCollections,
   updateCollection,
 } from '../../src/storage/database';
+import { PrintSettingsFields } from '../../src/ui/PrintSettingsFields';
 import { formatBytes } from '../../src/utils/filename';
 import { BrandMark } from '../../src/ui/BrandMark';
 
@@ -27,7 +29,7 @@ export function PopupApp() {
 
   const reportError = useCallback((error: unknown): void => {
     setMessage({
-      text: error instanceof Error ? error.message : 'No se pudo completar la acción.',
+      text: error instanceof Error ? error.message : copy.common.actionFailed,
       error: true,
     });
   }, []);
@@ -72,13 +74,6 @@ export function PopupApp() {
     await refresh();
   };
 
-  const enableVisualCapture = async (): Promise<void> => {
-    if (!selected) return;
-    if (!selected.captureFaithful) {
-      await updateCollection(selected.id, { captureFaithful: true });
-    }
-  };
-
   const updatePrintSettings = async (
     printSettings: Partial<CollectionDraft['printSettings']>,
   ): Promise<void> => {
@@ -87,42 +82,30 @@ export function PopupApp() {
     await refresh();
   };
 
-  const capture = async (
-    type: 'capture/full' | 'capture/select',
-  ): Promise<void> => {
+  const capture = async (mode: CaptureMode): Promise<void> => {
     if (!selected) return;
     setBusy(true);
     try {
-      await enableVisualCapture();
-      setMessage({
-        text:
-          type === 'capture/full'
-            ? 'Prepara y confirma la captura visual en la página.'
-            : copy.selectionStarted,
-        error: false,
-      });
       const runtimeMessage: RuntimeMessage = {
         version: MESSAGE_PROTOCOL_VERSION,
-        type,
+        type: 'capture/start',
+        mode,
         collectionId: selected.id,
-        faithful: true,
       };
-      const response: RuntimeResponse = await browser.runtime.sendMessage(
-        runtimeMessage,
-      );
+      const response: RuntimeResponse = await browser.runtime.sendMessage(runtimeMessage);
       if (!response.ok) {
-        throw new Error(response.error || 'No se pudo iniciar la captura.');
+        throw new Error(response.error || copy.errors.startFailed);
       }
-      if (type === 'capture/full') {
-        setMessage({ text: copy.saved, error: false });
-      }
-      await refresh();
+      setMessage({
+        text: mode === 'full' ? copy.popup.captureStarted : copy.popup.selectionStarted,
+        error: false,
+      });
     } catch (error) {
       setMessage({
         text:
           error instanceof Error
             ? error.message
-            : 'No se pudo capturar la vista.',
+            : copy.errors.captureFailed,
         error: true,
       });
     } finally {
@@ -141,21 +124,21 @@ export function PopupApp() {
         <BrandMark />
         <div>
           <h1>{copy.appName}</h1>
-          <p>Captura local · PDF visual e IA</p>
+          <p>{copy.popup.tagline}</p>
         </div>
       </header>
 
-      <section className="card popup-card" aria-label="Captura actual">
+      <section className="card popup-card" aria-label={copy.popup.currentCapture}>
         <div className="collection-block">
           <label className="field">
-            <span>Colección activa</span>
+            <span>{copy.popup.activeCollection}</span>
             <select
               value={selectedId}
               onChange={(event) => runAction(() => selectCollection(event.target.value))}
             >
               {collections.map((collection) => (
                 <option key={collection.id} value={collection.id}>
-                  {collection.name} · {collection.itemCount} {collection.itemCount === 1 ? 'vista' : 'vistas'}
+                  {collection.name} · {copy.common.views(collection.itemCount)}
                 </option>
               ))}
             </select>
@@ -163,8 +146,8 @@ export function PopupApp() {
 
           {selected ? (
             <div className="collection-usage muted" aria-live="polite">
-              <span>{selected.itemCount} {selected.itemCount === 1 ? 'vista' : 'vistas'}</span>
-              <span>{formatBytes(selected.bytesUsed)} de 300 MB</span>
+              <span>{copy.common.views(selected.itemCount)}</span>
+              <span>{copy.common.usage(formatBytes(selected.bytesUsed))}</span>
               <span className="usage-track" aria-hidden="true">
                 <span style={{ width: `${Math.min(100, selected.bytesUsed / MAX_COLLECTION_BYTES * 100)}%` }} />
               </span>
@@ -175,25 +158,25 @@ export function PopupApp() {
         <div className="capture-grid">
           <button
             className="button primary"
-            aria-label="Capturar web completa"
+            aria-label={copy.popup.captureFull}
             disabled={!selected || busy}
-            onClick={() => void capture('capture/full')}
+            onClick={() => void capture('full')}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 3h7l4 4v14H7zM14 3v5h4M4 7v10" />
             </svg>
-            <span><strong>Web completa</strong><small>Toda la página actual</small></span>
+            <span><strong>{copy.popup.fullTitle}</strong><small>{copy.popup.fullHint}</small></span>
           </button>
           <button
             className="button"
-            aria-label="Capturar secciones"
+            aria-label={copy.popup.captureSections}
             disabled={!selected || busy}
-            onClick={() => void capture('capture/select')}
+            onClick={() => void capture('select')}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h8v8H8z" />
             </svg>
-            <span><strong>Secciones</strong><small>Elige áreas concretas</small></span>
+            <span><strong>{copy.popup.sectionsTitle}</strong><small>{copy.popup.sectionsHint}</small></span>
           </button>
         </div>
 
@@ -202,85 +185,28 @@ export function PopupApp() {
             <summary>
               <span className="summary-icon" aria-hidden="true">Aa</span>
               <span>
-                <strong>Opciones del PDF</strong>
+                <strong>{copy.popup.pdfOptions}</strong>
                 <small>
-                  {selected.printSettings.paper === 'letter' ? 'Carta' : 'A4'} ·{' '}
-                  {selected.printSettings.orientation === 'portrait' ? 'Vertical' : 'Horizontal'} ·{' '}
+                  {selected.printSettings.paper === 'letter' ? copy.settings.letter : copy.settings.a4} ·{' '}
+                  {selected.printSettings.orientation === 'portrait' ? copy.settings.portrait : copy.settings.landscape} ·{' '}
                   {Math.round(selected.printSettings.scale * 100)}%
                 </small>
               </span>
               <span className="chevron" aria-hidden="true">⌄</span>
             </summary>
             <div className="quick-settings-grid">
-              <label className="field">
-                <span>Papel</span>
-                <select
-                  value={selected.printSettings.paper}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    paper: event.target.value as 'letter' | 'a4',
-                  }))}
-                >
-                  <option value="letter">Carta</option>
-                  <option value="a4">A4</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Orientación</span>
-                <select
-                  value={selected.printSettings.orientation}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    orientation: event.target.value as 'portrait' | 'landscape',
-                  }))}
-                >
-                  <option value="portrait">Vertical</option>
-                  <option value="landscape">Horizontal</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Margen</span>
-                <select
-                  value={selected.printSettings.marginInches}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    marginInches: Number(event.target.value),
-                  }))}
-                >
-                  <option value="0.25">Estrecho</option>
-                  <option value="0.5">Normal</option>
-                  <option value="0.75">Amplio</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Escala</span>
-                <select
-                  value={selected.printSettings.scale}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    scale: Number(event.target.value),
-                  }))}
-                >
-                  <option value="0.75">75%</option>
-                  <option value="0.9">90%</option>
-                  <option value="1">100%</option>
-                  <option value="1.1">110%</option>
-                  <option value="1.25">125%</option>
-                </select>
-              </label>
-              <label className="background-option">
-                <input
-                  type="checkbox"
-                  checked={selected.printSettings.printBackground}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    printBackground: event.target.checked,
-                  }))}
-                />
-                <span><strong>Imprimir fondos</strong><small>Conserva colores e imágenes.</small></span>
-              </label>
+              <PrintSettingsFields
+                settings={selected.printSettings}
+                toggleClassName="background-option"
+                onChange={(printSettings) => runAction(() => updatePrintSettings(printSettings))}
+              />
             </div>
           </details>
         ) : null}
 
         <p className="privacy-note">
           <span aria-hidden="true">◆</span>
-          Captura visual local con el permiso avanzado aceptado al cargar la extensión. Ningún contenido sale de tu dispositivo.
+          {copy.popup.privacy}
         </p>
 
         {message ? (
@@ -295,12 +221,12 @@ export function PopupApp() {
 
       <div className="popup-footer manager-link">
         <button className="button ghost" onClick={() => runAction(openManager)}>
-          Abrir administrador <span aria-hidden="true">↗</span>
+          {copy.popup.openManager} <span aria-hidden="true">↗</span>
         </button>
       </div>
 
       <details className="new-collection-panel">
-        <summary>＋ Crear una colección</summary>
+        <summary>{copy.popup.newCollection}</summary>
         <form
           className="new-collection"
           onSubmit={(event) => {
@@ -309,17 +235,17 @@ export function PopupApp() {
           }}
         >
           <label className="sr-only" htmlFor="new-collection-name">
-            Nombre de colección
+            {copy.common.collectionName}
           </label>
           <input
             id="new-collection-name"
             className="text-input"
             value={newName}
-            placeholder="Nombre de la colección"
+            placeholder={copy.common.collectionName}
             onChange={(event) => setNewName(event.target.value)}
           />
           <button className="button" type="submit">
-            Crear
+            {copy.common.create}
           </button>
         </form>
       </details>

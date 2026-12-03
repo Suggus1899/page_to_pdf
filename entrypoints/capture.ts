@@ -7,96 +7,94 @@ import {
   showPageToast,
 } from '../src/capture/overlay';
 import { installPrintSurface, removePrintSurface } from '../src/capture/print-surface';
+import type { CapturePayload } from '../src/domain/types';
 import {
   isRuntimeMessage,
   MESSAGE_PROTOCOL_VERSION,
+  type CaptureMode,
   type RuntimeMessage,
   type RuntimeResponse,
 } from '../src/runtime/messages';
+import { copy } from '../src/i18n/es';
 
-declare global {
-  interface Window {
-    __collectionWebPdfCaptureInstalled?: boolean;
+// Versioned so a stale runtime from a previous build never swallows new messages.
+const INSTALL_FLAG = `__collectionWebPdfCaptureV${MESSAGE_PROTOCOL_VERSION}`;
+
+interface PreparedCapture {
+  payload: CapturePayload;
+  /** HTML printed instead of the page, for section captures. */
+  printHtml?: string;
+}
+
+async function prepareCapture(mode: CaptureMode): Promise<PreparedCapture | undefined> {
+  const summary = await prepareDynamicContent();
+  let prepared: PreparedCapture;
+
+  if (mode === 'full') {
+    if (!(await confirmPreparedCapture(summary))) return undefined;
+    prepared = {
+      payload: await extractSemanticDocument([document.body], [], { kind: 'full-page' }),
+    };
+  } else {
+    const selection = await runSectionSelector();
+    if (!selection) return undefined;
+    prepared = {
+      payload: await extractSemanticDocument(selection.included, selection.excluded, {
+        kind: 'selection',
+        included: selection.included.map(describeSelectedElement),
+        excluded: selection.excluded.map(describeSelectedElement),
+      }),
+      printHtml: selection.previewHtml,
+    };
+  }
+
+  if (summary.reachedLimit) prepared.payload.warnings.push(copy.extraction.limitReached);
+  return prepared;
+}
+
+async function runCapture(mode: CaptureMode, collectionId: string): Promise<void> {
+  try {
+    const prepared = await prepareCapture(mode);
+    if (!prepared) return;
+
+    const cleanup = prepared.printHtml ? installPrintSurface(prepared.printHtml) : removePrintSurface;
+    try {
+      const response: RuntimeResponse = await browser.runtime.sendMessage({
+        version: MESSAGE_PROTOCOL_VERSION,
+        type: 'capture/ready',
+        collectionId,
+        payload: prepared.payload,
+      } satisfies RuntimeMessage);
+      showPageToast(
+        response.ok ? copy.page.saved : response.error || copy.errors.saveFailed,
+        !response.ok,
+      );
+    } finally {
+      cleanup();
+    }
+  } catch (error) {
+    removePrintSurface();
+    showPageToast(error instanceof Error ? error.message : copy.errors.captureFailed, true);
   }
 }
 
 export default defineUnlistedScript(() => {
-  if (window.__collectionWebPdfCaptureInstalled) return;
-  window.__collectionWebPdfCaptureInstalled = true;
+  const flags = window as unknown as Record<string, boolean | undefined>;
+  if (flags[INSTALL_FLAG]) return;
+  flags[INSTALL_FLAG] = true;
 
-  const runFullCapture = async (): Promise<RuntimeResponse> => {
-    const summary = await prepareDynamicContent();
-    const confirmed = await confirmPreparedCapture(summary);
-    if (!confirmed) return { ok: false, error: 'Captura cancelada.' };
-    const payload = await extractSemanticDocument(
-      [document.body],
-      [],
-      { kind: 'full-page' },
-    );
-    if (summary.reachedLimit) {
-      payload.warnings.push('La preparación alcanzó el límite de desplazamiento o tiempo.');
-    }
-    return { ok: true, data: payload };
-  };
-
-  const runSelectionCapture = async (
-    message: Extract<RuntimeMessage, { type: 'content/select' }>,
-  ): Promise<void> => {
-    try {
-      const summary = await prepareDynamicContent();
-      const selection = await runSectionSelector();
-      if (!selection) return;
-
-      const payload = await extractSemanticDocument(
-        selection.included,
-        selection.excluded,
-        {
-          kind: 'selection',
-          included: selection.included.map(describeSelectedElement),
-          excluded: selection.excluded.map(describeSelectedElement),
-        },
-      );
-      if (summary.reachedLimit) {
-        payload.warnings.push('La preparación alcanzó el límite de desplazamiento o tiempo.');
-      }
-
-      const cleanup = message.faithful
-        ? installPrintSurface(selection.previewHtml)
-        : () => undefined;
-      try {
-        const response: RuntimeResponse = await browser.runtime.sendMessage({
-          version: MESSAGE_PROTOCOL_VERSION,
-          type: 'capture/selection-ready',
-          collectionId: message.collectionId,
-          faithful: message.faithful,
-          payload,
-        } satisfies RuntimeMessage);
-        showPageToast(response.ok ? 'Vista guardada en la colección.' : response.error || 'No se pudo guardar.', !response.ok);
-      } finally {
-        cleanup();
-      }
-    } catch (error) {
-      showPageToast(error instanceof Error ? error.message : 'No se pudo capturar la selección.', true);
-      removePrintSurface();
-    }
-  };
-
+  let running = false;
   browser.runtime.onMessage.addListener((value: unknown, _sender, sendResponse) => {
-    if (!isRuntimeMessage(value)) return undefined;
-    if (value.type === 'content/full') {
-      void runFullCapture().then(sendResponse);
-      return true;
-    }
-    if (value.type === 'content/select') {
-      void runSelectionCapture(value);
-      sendResponse({ ok: true } satisfies RuntimeResponse);
+    if (!isRuntimeMessage(value) || value.type !== 'content/start') return undefined;
+    if (running) {
+      sendResponse({ ok: false, error: copy.errors.captureInProgress } satisfies RuntimeResponse);
       return undefined;
     }
-    if (value.type === 'content/cleanup-print') {
-      removePrintSurface();
-      sendResponse({ ok: true } satisfies RuntimeResponse);
-      return undefined;
-    }
+    running = true;
+    void runCapture(value.mode, value.collectionId).finally(() => {
+      running = false;
+    });
+    sendResponse({ ok: true } satisfies RuntimeResponse);
     return undefined;
   });
 });

@@ -1,4 +1,5 @@
 export const MAX_COLLECTION_BYTES = 300 * 1024 * 1024;
+import { copy } from '../i18n/es';
 
 export class CollectionLimitError extends Error {
   constructor(
@@ -17,7 +18,7 @@ export function assertCollectionCapacity(
   if (current.bytesUsed + incomingBytes > MAX_COLLECTION_BYTES) {
     throw new CollectionLimitError(
       'byte-limit',
-      'La captura superaría el límite de 300 MB de la colección.',
+      copy.errors.byteLimit,
     );
   }
 }

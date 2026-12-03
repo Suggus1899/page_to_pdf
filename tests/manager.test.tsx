@@ -60,7 +60,13 @@ describe('administrador', () => {
     download.mockReset();
     download.mockResolvedValue(1);
     vi.mocked(createPdfInWorker).mockClear();
-    vi.stubGlobal('browser', { downloads: { download } });
+    vi.stubGlobal('browser', {
+      downloads: {
+        download,
+        search: vi.fn().mockResolvedValue([{ id: 1, state: 'complete' }]),
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
       value: vi.fn(() => 'blob:pdf-de-prueba'),
@@ -73,7 +79,6 @@ describe('administrador', () => {
 
   it('muestra progreso, reordena, elimina y conserva el resultado', async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<ManagerApp />);
 
     const firstTitle = await screen.findByDisplayValue('Vista A');
@@ -102,9 +107,11 @@ describe('administrador', () => {
     const rowA = screen.getByDisplayValue('Vista A').closest('article');
     if (!rowA) throw new Error('No se encontró la vista a eliminar.');
     await user.click(within(rowA).getByRole('button', { name: 'Eliminar' }));
+    const confirmDialog = await screen.findByRole('dialog', { name: '¿Eliminar esta vista?' });
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Eliminar vista' }));
     await waitFor(() => expect(screen.queryByDisplayValue('Vista A')).not.toBeInTheDocument());
     expect((await listCaptureItems(collectionId)).map((item) => item.title)).toEqual(['Vista B']);
-    expect(screen.getByRole('navigation', { name: 'Colecciones guardadas' })).toHaveTextContent('1 vistas');
+    expect(screen.getByRole('navigation', { name: 'Colecciones guardadas' })).toHaveTextContent('1 vista ·');
   });
 
   it('habilita la exportación visual cuando todas las vistas tienen PDF', async () => {
@@ -142,5 +149,25 @@ describe('administrador', () => {
     fireEvent(dialog, new Event('cancel', { cancelable: true }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(previewButton).toHaveFocus();
+  });
+
+  it('crea colecciones y cancela borrados con diálogos propios', async () => {
+    const user = userEvent.setup();
+    render(<ManagerApp />);
+    await screen.findByDisplayValue('Vista A');
+
+    await user.click(screen.getByRole('button', { name: /Nueva colección/ }));
+    const createDialog = await screen.findByRole('dialog', { name: 'Nueva colección' });
+    const nameInput = within(createDialog).getByLabelText('Nombre de la colección');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Investigación');
+    await user.click(within(createDialog).getByRole('button', { name: 'Crear' }));
+    expect(await screen.findByDisplayValue('Investigación')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Borrar todos los datos' }));
+    const eraseDialog = await screen.findByRole('dialog', { name: '¿Borrar todos los datos?' });
+    await user.click(within(eraseDialog).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('navigation', { name: 'Colecciones guardadas' })).toHaveTextContent('Proyecto');
   });
 });

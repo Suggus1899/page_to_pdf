@@ -6,13 +6,15 @@ describe('protocolo interno', () => {
     expect(
       isRuntimeMessage({
         version: MESSAGE_PROTOCOL_VERSION,
-        type: 'content/full',
+        type: 'content/start',
+        mode: 'full',
+        collectionId: 'c',
       }),
     ).toBe(true);
   });
 
   it('rechaza versiones y estructuras desconocidas', () => {
-    expect(isRuntimeMessage({ version: 2, type: 'content/full' })).toBe(false);
+    expect(isRuntimeMessage({ version: 1, type: 'content/start' })).toBe(false);
     expect(isRuntimeMessage(null)).toBe(false);
     expect(isRuntimeMessage({ version: 1 })).toBe(false);
   });

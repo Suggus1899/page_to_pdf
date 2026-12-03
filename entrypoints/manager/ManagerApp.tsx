@@ -5,6 +5,7 @@ import type {
   SemanticDocument,
 } from '../../src/domain/types';
 import { createPdfInWorker } from '../../src/export/worker-client';
+import { downloadBlob } from '../../src/runtime/downloads';
 import type {
   FaithfulExportItem,
   PdfWorkerRequest,
@@ -25,8 +26,17 @@ import {
   updateCollection,
 } from '../../src/storage/database';
 import { buildPdfFilename, formatBytes } from '../../src/utils/filename';
+import { formatDateTime } from '../../src/utils/format';
+import { safeLinkUrl } from '../../src/utils/url';
 import { BrandMark } from '../../src/ui/BrandMark';
+import { PrintSettingsFields } from '../../src/ui/PrintSettingsFields';
+import { useActionDialog } from './useActionDialog';
 import { SemanticPreview } from './SemanticPreview';
+import { copy } from '../../src/i18n/es';
+
+function countViews(count: number): string {
+  return copy.common.views(count);
+}
 
 interface PreviewState {
   title: string;
@@ -83,15 +93,15 @@ function PreviewDialog({ preview, returnFocus, onClose }: PreviewDialogProps) {
       <section className="preview-dialog-frame">
         <header>
           <div>
-            <span className="eyebrow">Vista previa</span>
+            <span className="eyebrow">{copy.manager.preview}</span>
             <strong id="preview-title">{preview.title}</strong>
           </div>
-          <span className="chip">{preview.kind === 'readable' ? 'Versión IA' : 'PDF visual'}</span>
-          <button className="button" autoFocus onClick={close}>Cerrar</button>
+          <span className="chip">{preview.kind === 'readable' ? copy.manager.readable : copy.manager.visual}</span>
+          <button className="button" autoFocus onClick={close}>{copy.common.close}</button>
         </header>
         <div className="preview-content">
           {preview.document ? <SemanticPreview document={preview.document} /> : null}
-          {preview.url ? <iframe src={preview.url} title={'PDF visual de ' + preview.title} /> : null}
+          {preview.url ? <iframe src={preview.url} title={copy.manager.visualOf(preview.title)} /> : null}
         </div>
       </section>
     </dialog>
@@ -106,10 +116,11 @@ export function ManagerApp() {
   const [preview, setPreview] = useState<PreviewState>();
   const [progress, setProgress] = useState<ProgressState>();
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
+  const { ask, dialog } = useActionDialog();
 
   const reportError = useCallback((error: unknown): void => {
     setNotice({
-      text: error instanceof Error ? error.message : 'No se pudo completar la acción.',
+      text: error instanceof Error ? error.message : copy.common.actionFailed,
       error: true,
     });
   }, []);
@@ -118,35 +129,35 @@ export function ManagerApp() {
     void action().catch(reportError);
   }, [reportError]);
 
+  // Read through a ref so `refresh` stays stable and selection changes don't refetch twice.
+  const selectedIdRef = useRef('');
+
   const refresh = useCallback(async (preferredId?: string) => {
     let nextCollections = await listCollections();
     if (nextCollections.length === 0) {
       nextCollections = [await ensureDefaultCollection()];
     }
-    const targetId =
-      preferredId && nextCollections.some((entry) => entry.id === preferredId)
-        ? preferredId
-        : selectedId && nextCollections.some((entry) => entry.id === selectedId)
-          ? selectedId
-          : nextCollections[0]!.id;
+    const exists = (id: string | undefined): id is string =>
+      Boolean(id) && nextCollections.some((entry) => entry.id === id);
+    const targetId = exists(preferredId)
+      ? preferredId
+      : exists(selectedIdRef.current)
+        ? selectedIdRef.current
+        : nextCollections[0]!.id;
     const nextItems = await listCaptureItems(targetId);
+    selectedIdRef.current = targetId;
     setCollections(nextCollections);
     setSelectedId(targetId);
     setItems(nextItems);
     setNameDraft(nextCollections.find((entry) => entry.id === targetId)?.name ?? '');
-  }, [selectedId]);
+  }, []);
 
   useEffect(() => {
     runAction(refresh);
-  }, [refresh, runAction]);
-
-  useEffect(() => {
-    const onFocus = (): void => {
-      runAction(() => refresh(selectedId));
-    };
+    const onFocus = (): void => runAction(refresh);
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [refresh, runAction, selectedId]);
+  }, [refresh, runAction]);
 
   useEffect(() => {
     return () => {
@@ -162,7 +173,12 @@ export function ManagerApp() {
   };
 
   const addCollection = async (): Promise<void> => {
-    const name = window.prompt('Nombre de la nueva colección', 'Nueva colección');
+    const name = await ask({
+      title: copy.manager.createTitle,
+      inputLabel: copy.common.collectionName,
+      initialValue: copy.manager.newCollection,
+      confirmLabel: copy.common.create,
+    });
     if (name === null) return;
     const created = await createCollection(name);
     await refresh(created.id);
@@ -196,7 +212,13 @@ export function ManagerApp() {
   };
 
   const removeItem = async (item: CaptureItem): Promise<void> => {
-    if (!window.confirm('¿Eliminar la vista "' + item.title + '"?')) return;
+    const confirmed = await ask({
+      title: copy.manager.deleteViewTitle,
+      message: copy.manager.deleteViewMessage(item.title),
+      confirmLabel: copy.manager.deleteViewConfirm,
+      danger: true,
+    });
+    if (confirmed === null) return;
     await deleteCaptureItem(item.id);
     await refresh(selectedId);
   };
@@ -206,7 +228,7 @@ export function ManagerApp() {
       ? document.activeElement
       : null;
     const artifact = await getReadableArtifact(item.id);
-    if (!artifact) throw new Error('No se encontró el contenido legible.');
+    if (!artifact) throw new Error(copy.manager.readableMissing);
     setPreview({ title: item.title, kind: 'readable', returnFocus, document: artifact.data });
   };
 
@@ -215,7 +237,7 @@ export function ManagerApp() {
       ? document.activeElement
       : null;
     const artifact = await getFaithfulArtifact(item.id);
-    if (!artifact) throw new Error('Esta vista no tiene un PDF visual.');
+    if (!artifact) throw new Error(copy.manager.visualMissing);
     const url = URL.createObjectURL(new Blob([artifact.data], { type: 'application/pdf' }));
     setPreview({ title: item.title, kind: 'faithful', returnFocus, url });
   };
@@ -225,14 +247,14 @@ export function ManagerApp() {
   ): Promise<void> => {
     if (!selected || items.length === 0) return;
     setNotice(undefined);
-    setProgress({ percent: 1, label: 'Preparando artefactos' });
+    setProgress({ percent: 1, label: copy.manager.preparing });
     try {
       let request: PdfWorkerRequest;
       if (profile === 'readable') {
         const exportItems: ReadableExportItem[] = [];
         for (const item of items) {
           const artifact = await getReadableArtifact(item.id);
-          if (!artifact) throw new Error('Falta la versión legible de "' + item.title + '".');
+          if (!artifact) throw new Error(copy.manager.readableMissingFor(item.title));
           exportItems.push({ item, document: artifact.data });
         }
         request = {
@@ -246,7 +268,7 @@ export function ManagerApp() {
         for (const item of items) {
           const artifact = await getFaithfulArtifact(item.id);
           if (!artifact) {
-            throw new Error('La vista "' + item.title + '" no tiene un PDF visual.');
+            throw new Error(copy.manager.visualMissingFor(item.title));
           }
           exportItems.push({ item, pdf: artifact.data });
         }
@@ -261,17 +283,14 @@ export function ManagerApp() {
       const pdf = await createPdfInWorker(request, (percent, label) => {
         setProgress({ percent, label });
       });
-      const objectUrl = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
-      await browser.downloads.download({
-        url: objectUrl,
-        filename: buildPdfFilename(selected.name),
-        saveAs: true,
-      });
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-      setNotice({ text: 'PDF generado y enviado a Descargas.', error: false });
+      await downloadBlob(
+        new Blob([pdf], { type: 'application/pdf' }),
+        buildPdfFilename(selected.name),
+      );
+      setNotice({ text: copy.manager.exported, error: false });
     } catch (error) {
       setNotice({
-        text: error instanceof Error ? error.message : 'No se pudo exportar el PDF.',
+        text: error instanceof Error ? error.message : copy.manager.exportFailed,
         error: true,
       });
     } finally {
@@ -280,19 +299,32 @@ export function ManagerApp() {
   };
 
   const removeSelectedCollection = async (): Promise<void> => {
-    if (!selected || !window.confirm('¿Eliminar esta colección y todos sus artefactos?')) return;
+    if (!selected) return;
+    const confirmed = await ask({
+      title: copy.manager.deleteCollectionTitle,
+      message: copy.manager.deleteCollectionMessage(selected.name),
+      confirmLabel: copy.manager.deleteCollection,
+      danger: true,
+    });
+    if (confirmed === null) return;
     await deleteCollection(selected.id);
     await refresh();
   };
 
   const eraseEverything = async (): Promise<void> => {
-    if (!window.confirm('¿Borrar todas las colecciones y capturas locales? Esta acción no se puede deshacer.')) return;
+    const confirmed = await ask({
+      title: copy.manager.eraseTitle,
+      message: copy.manager.eraseMessage,
+      confirmLabel: copy.manager.eraseConfirm,
+      danger: true,
+    });
+    if (confirmed === null) return;
     await clearAllData();
     await refresh();
   };
 
   if (!selected) {
-    return <main className="empty-state">Cargando colecciones…</main>;
+    return <main className="empty-state">{copy.manager.loading}</main>;
   }
 
   const allFaithful = items.length > 0 && items.every((item) => item.faithfulAvailable);
@@ -304,15 +336,15 @@ export function ManagerApp() {
         <div className="brand">
           <BrandMark />
           <div>
-            <h1>Colección Web PDF</h1>
-            <span>Archivo multivista</span>
+            <h1>{copy.appName}</h1>
+            <span>{copy.manager.tagline}</span>
           </div>
         </div>
         <div className="sidebar-heading">
-          <strong>Colecciones</strong>
+          <strong>{copy.manager.collections}</strong>
           <span>{collections.length}</span>
         </div>
-        <nav className="collection-list" aria-label="Colecciones guardadas">
+        <nav className="collection-list" aria-label={copy.manager.savedCollections}>
           {collections.map((collection) => (
             <button
               key={collection.id}
@@ -320,21 +352,21 @@ export function ManagerApp() {
               onClick={() => runAction(() => selectCollection(collection.id))}
             >
               <strong>{collection.name}</strong>
-              <span>{collection.itemCount} vistas · {formatBytes(collection.bytesUsed)}</span>
+              <span>{countViews(collection.itemCount)} · {formatBytes(collection.bytesUsed)}</span>
             </button>
           ))}
         </nav>
         <div className="sidebar-actions">
           <button className="button primary" onClick={() => runAction(addCollection)}>
-            <span aria-hidden="true">＋</span> Nueva colección
+            <span aria-hidden="true">＋</span> {copy.manager.newCollection}
           </button>
           <button className="button ghost" onClick={() => runAction(() => refresh(selectedId))}>
-            Actualizar
+            {copy.manager.refresh}
           </button>
         </div>
         <div className="sidebar-danger">
           <button className="button danger-ghost" onClick={() => runAction(eraseEverything)}>
-            Borrar todos los datos
+            {copy.manager.eraseAll}
           </button>
         </div>
       </aside>
@@ -342,8 +374,8 @@ export function ManagerApp() {
       <section className="workspace">
         <header className="workspace-header">
           <div className="workspace-heading">
-            <span className="eyebrow">Colección activa</span>
-            <label className="sr-only" htmlFor="collection-title">Nombre de colección</label>
+            <span className="eyebrow">{copy.manager.activeCollection}</span>
+            <label className="sr-only" htmlFor="collection-title">{copy.common.collectionName}</label>
             <input
               id="collection-title"
               className="workspace-title"
@@ -352,112 +384,54 @@ export function ManagerApp() {
               onBlur={() => runAction(saveCollectionName)}
             />
             <div className="collection-summary muted">
-              <span>{selected.itemCount} {selected.itemCount === 1 ? 'vista' : 'vistas'}</span>
-              <span>{formatBytes(selected.bytesUsed)} de 300 MB</span>
+              <span>{countViews(selected.itemCount)}</span>
+              <span>{copy.common.usage(formatBytes(selected.bytesUsed))}</span>
             </div>
           </div>
           <div className="header-actions">
             <button
               className="button primary"
               disabled={!allFaithful || Boolean(progress)}
-              title={allFaithful ? '' : 'Todas las vistas deben tener una captura visual'}
+              title={allFaithful ? '' : copy.manager.visualNeedsAll}
               onClick={() => void downloadPdf('faithful')}
             >
-              Exportar PDF visual
+              {copy.manager.exportVisual}
             </button>
             <button
               className="button"
               disabled={items.length === 0 || Boolean(progress)}
               onClick={() => void downloadPdf('readable')}
             >
-              Exportar versión IA
+              {copy.manager.exportReadable}
             </button>
             <button className="button danger-ghost" onClick={() => runAction(removeSelectedCollection)}>
-              Eliminar colección
+              {copy.manager.deleteCollection}
             </button>
           </div>
         </header>
 
-        <section className="card settings" aria-label="Configuración de impresión">
+        <section className="card settings" aria-label={copy.manager.printSettings}>
           <div className="settings-heading">
             <span className="settings-icon" aria-hidden="true">Aa</span>
             <div>
-              <h2>Ajustes del PDF visual</h2>
-              <p>Formato aplicado a esta colección</p>
+              <h2>{copy.manager.settingsTitle}</h2>
+              <p>{copy.manager.settingsHint}</p>
             </div>
           </div>
           <div className="settings-fields">
-            <label className="field">
-              <span>Papel</span>
-              <select
-                value={selected.printSettings.paper}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: { paper: event.target.value as 'letter' | 'a4' },
-                }))}
-              >
-                <option value="letter">Carta</option>
-                <option value="a4">A4</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Orientación</span>
-              <select
-                value={selected.printSettings.orientation}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: {
-                    orientation: event.target.value as 'portrait' | 'landscape',
-                  },
-                }))}
-              >
-                <option value="portrait">Vertical</option>
-                <option value="landscape">Horizontal</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Margen</span>
-              <select
-                value={selected.printSettings.marginInches}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: { marginInches: Number(event.target.value) },
-                }))}
-              >
-                <option value="0.25">Estrecho</option>
-                <option value="0.5">Normal</option>
-                <option value="0.75">Amplio</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Escala visual</span>
-              <select
-                value={selected.printSettings.scale}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: { scale: Number(event.target.value) },
-                }))}
-              >
-                <option value="0.75">75%</option>
-                <option value="0.9">90%</option>
-                <option value="1">100%</option>
-                <option value="1.1">110%</option>
-                <option value="1.25">125%</option>
-              </select>
-            </label>
-            <label className="faithful-toggle">
-              <input
-                type="checkbox"
-                checked={selected.printSettings.printBackground}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: { printBackground: event.target.checked },
-                }))}
-              />
-              <span><strong>Imprimir fondos</strong><small>Incluye colores e imágenes.</small></span>
-            </label>
+            <PrintSettingsFields
+              settings={selected.printSettings}
+              toggleClassName="faithful-toggle"
+              scaleLabel={copy.manager.scale}
+              backgroundHint={copy.manager.backgroundHint}
+              onChange={(printSettings) => runAction(() => updateSettings({ printSettings }))}
+            />
           </div>
         </section>
 
         {missingFaithful > 0 ? (
           <div className="warning" role="status">
-            {missingFaithful} {missingFaithful === 1 ? 'vista fue guardada' : 'vistas fueron guardadas'} solo como texto.
-            Elimina {missingFaithful === 1 ? 'esa vista' : 'esas vistas'} y vuelve a capturar para obtener el PDF visual completo.
+            {copy.manager.textOnly(missingFaithful)}
           </div>
         ) : null}
 
@@ -476,33 +450,33 @@ export function ManagerApp() {
         {items.length === 0 ? (
           <section className="card empty-state">
             <span className="empty-icon" aria-hidden="true">＋</span>
-            <h2>La colección está vacía</h2>
-            <p className="muted">Abre la extensión sobre una web para capturarla completa o seleccionar secciones.</p>
+            <h2>{copy.manager.emptyTitle}</h2>
+            <p className="muted">{copy.manager.emptyHint}</p>
           </section>
         ) : (
           <div className="captures">
             <header className="list-header">
               <div>
-                <span className="eyebrow">Contenido</span>
-                <h2>Vistas capturadas</h2>
+                <span className="eyebrow">{copy.manager.content}</span>
+                <h2>{copy.manager.capturedViews}</h2>
               </div>
-              <span className="list-count">{items.length} {items.length === 1 ? 'vista' : 'vistas'}</span>
+              <span className="list-count">{countViews(items.length)}</span>
             </header>
-            <section className="item-list" aria-label="Vistas capturadas">
+            <section className="item-list" aria-label={copy.manager.capturedViews}>
               {items.map((item, index) => (
                 <article className="card capture-item" key={item.id}>
                   <div className="item-order">
                     <span className="order-number">{String(index + 1).padStart(2, '0')}</span>
                     <div className="order-actions">
                       <button
-                        aria-label={'Subir ' + item.title}
+                        aria-label={copy.manager.moveUp(item.title)}
                         disabled={index === 0}
                         onClick={() => runAction(() => moveItem(index, -1))}
                       >
                         ↑
                       </button>
                       <button
-                        aria-label={'Bajar ' + item.title}
+                        aria-label={copy.manager.moveDown(item.title)}
                         disabled={index === items.length - 1}
                         onClick={() => runAction(() => moveItem(index, 1))}
                       >
@@ -511,7 +485,7 @@ export function ManagerApp() {
                     </div>
                   </div>
                   <div className="item-main">
-                    <label className="sr-only" htmlFor={'title-' + item.id}>Título de la vista</label>
+                    <label className="sr-only" htmlFor={'title-' + item.id}>{copy.manager.viewTitle}</label>
                     <input
                       id={'title-' + item.id}
                       className="item-title"
@@ -526,36 +500,40 @@ export function ManagerApp() {
                       }}
                       onBlur={(event) => runAction(() => renameCaptureItem(item.id, event.target.value))}
                     />
-                    <a className="item-url" href={item.url} target="_blank" rel="noreferrer">
-                      {item.url}<span aria-hidden="true"> ↗</span>
-                    </a>
+                    {safeLinkUrl(item.url) ? (
+                      <a className="item-url" href={safeLinkUrl(item.url)} target="_blank" rel="noreferrer">
+                        {item.url}<span aria-hidden="true"> ↗</span>
+                      </a>
+                    ) : (
+                      <span className="item-url">{item.url}</span>
+                    )}
                     <div className="item-details">
                       <div className="chips">
-                        <span className="chip">{item.scope.kind === 'full-page' ? 'Página completa' : 'Secciones'}</span>
+                        <span className="chip">{item.scope.kind === 'full-page' ? copy.manager.fullPage : copy.manager.sections}</span>
                         <span className="chip good">
-                          {item.faithfulAvailable ? 'Versión IA' : 'Solo versión IA'}
+                          {item.faithfulAvailable ? copy.manager.readable : copy.manager.readableOnly}
                         </span>
-                        {item.faithfulAvailable ? <span className="chip visual">PDF visual</span> : null}
+                        {item.faithfulAvailable ? <span className="chip visual">{copy.manager.visual}</span> : null}
                       </div>
                       <div className="item-meta muted">
                         <span>{formatBytes(item.bytesUsed)}</span>
-                        <span>{new Date(item.capturedAt).toLocaleString('es-VE')}</span>
+                        <span>{formatDateTime(item.capturedAt)}</span>
                       </div>
                     </div>
                   </div>
                   <div className="item-actions">
                     <button className="button ghost" onClick={() => runAction(() => showReadablePreview(item))}>
-                      Ver texto
+                      {copy.manager.showText}
                     </button>
                     <button
                       className="button ghost"
                       disabled={!item.faithfulAvailable}
                       onClick={() => runAction(() => showFaithfulPreview(item))}
                     >
-                      Ver PDF visual
+                      {copy.manager.showVisual}
                     </button>
                     <button className="button danger-ghost" onClick={() => runAction(() => removeItem(item))}>
-                      Eliminar
+                      {copy.common.remove}
                     </button>
                   </div>
                 </article>
@@ -572,6 +550,7 @@ export function ManagerApp() {
           onClose={() => setPreview(undefined)}
         />
       ) : null}
+      {dialog}
     </main>
   );
 }

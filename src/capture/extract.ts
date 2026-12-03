@@ -5,36 +5,17 @@ import type {
   SemanticDocument,
   SemanticLink,
 } from '../domain/types';
+import { safeLinkUrl } from '../utils/url';
+import { copy } from '../i18n/es';
 
-const IGNORED_TAGS = new Set([
-  'SCRIPT',
-  'STYLE',
-  'NOSCRIPT',
-  'TEMPLATE',
-  'NAV',
-  'ASIDE',
+const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+// Page chrome is skipped during traversal, but kept when the user selects it explicitly.
+const CHROME_TAGS = new Set(['NAV', 'ASIDE']);
+const INLINE_TAGS = new Set([
+  'A', 'ABBR', 'B', 'BDI', 'BDO', 'BR', 'CITE', 'CODE', 'DATA', 'DEL', 'DFN', 'EM', 'I',
+  'INS', 'KBD', 'MARK', 'Q', 'S', 'SAMP', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME',
+  'U', 'VAR', 'WBR',
 ]);
-const BLOCK_TAGS = new Set([
-  'P',
-  'UL',
-  'OL',
-  'TABLE',
-  'PRE',
-  'BLOCKQUOTE',
-  'FIGURE',
-  'IMG',
-  'IFRAME',
-  'INPUT',
-  'TEXTAREA',
-  'SELECT',
-  'H1',
-  'H2',
-  'H3',
-  'H4',
-  'H5',
-  'H6',
-]);
-
 function normalizeText(value: string | null | undefined): string {
   return (value ?? '').replace(/\s+/g, ' ').trim();
 }
@@ -56,14 +37,13 @@ function isVisible(element: Element): boolean {
 
 function linksFrom(element: Element): SemanticLink[] {
   const links: SemanticLink[] = [];
-  for (const anchor of element.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+  const anchors = Array.from(element.querySelectorAll<HTMLAnchorElement>('a[href]'));
+  if (element instanceof HTMLAnchorElement && element.hasAttribute('href')) anchors.unshift(element);
+  for (const anchor of anchors) {
     const label = normalizeText(anchor.innerText || anchor.textContent);
-    if (!label) continue;
-    try {
-      links.push({ label, url: new URL(anchor.href, location.href).href });
-    } catch {
-      // Ignore malformed links rather than dropping the surrounding text.
-    }
+    const url = safeLinkUrl(anchor.href, location.href);
+    // Unsafe or malformed links are dropped without losing the surrounding text.
+    if (label && url) links.push({ label, url });
   }
   return links;
 }
@@ -84,20 +64,18 @@ function fieldText(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   return [normalizeText(label), normalizeText(value)].filter(Boolean).join(': ');
 }
 
-function directText(element: Element): string {
-  return normalizeText(
-    Array.from(element.childNodes)
-      .filter((node) => node.nodeType === Node.TEXT_NODE)
-      .map((node) => node.textContent)
-      .join(' '),
-  );
-}
-
-function elementChildren(element: Element): Element[] {
-  const children = Array.from(element.children);
-  if (element.shadowRoot) children.push(...Array.from(element.shadowRoot.children));
+function childNodesOf(element: Element): Node[] {
+  const children = Array.from(element.childNodes);
+  if (element.shadowRoot) children.push(...Array.from(element.shadowRoot.childNodes));
   return children;
 }
+
+function isInlineTag(element: Element): boolean {
+  if (!INLINE_TAGS.has(element.tagName)) return false;
+  return !/^(block|flex|grid|table|list-item|flow-root)/.test(getComputedStyle(element).display);
+}
+
+
 
 function tableBlock(table: HTMLTableElement): SemanticBlock | undefined {
   const rows = Array.from(table.rows)
@@ -137,7 +115,7 @@ function blockForElement(element: Element): SemanticBlock | undefined {
     const sourceUrl = image.currentSrc || image.src;
     return {
       type: 'figure',
-      alt: normalizeText(image.alt) || 'Imagen sin texto alternativo',
+      alt: normalizeText(image.alt) || copy.extraction.imageWithoutAlt,
       ...(sourceUrl ? { sourceUrl } : {}),
     };
   }
@@ -147,17 +125,18 @@ function blockForElement(element: Element): SemanticBlock | undefined {
     const sourceUrl = image?.currentSrc || image?.src;
     return {
       type: 'figure',
-      alt: normalizeText(image?.alt) || caption || 'Figura',
+      alt: normalizeText(image?.alt) || caption || copy.extraction.figure,
       ...(caption ? { caption } : {}),
       ...(sourceUrl ? { sourceUrl } : {}),
     };
   }
   if (tag === 'IFRAME') {
     const iframe = element as HTMLIFrameElement;
+    const url = safeLinkUrl(iframe.src);
     return {
       type: 'paragraph',
-      text: `[Contenido incrustado no capturado: ${iframe.title || iframe.src || 'iframe'}]`,
-      links: iframe.src ? [{ label: iframe.title || 'Contenido incrustado', url: iframe.src }] : [],
+      text: copy.extraction.embeddedNotCaptured(iframe.title || iframe.src || 'iframe'),
+      links: url ? [{ label: iframe.title || copy.extraction.embedded, url }] : [],
     };
   }
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) {
@@ -165,8 +144,8 @@ function blockForElement(element: Element): SemanticBlock | undefined {
     return value ? { type: 'paragraph', text: value, links: [] } : undefined;
   }
   if (tag === 'A' && text) {
-    const anchor = element as HTMLAnchorElement;
-    return { type: 'link', label: text, url: anchor.href };
+    const url = safeLinkUrl((element as HTMLAnchorElement).href, location.href);
+    return url ? { type: 'link', label: text, url } : { type: 'paragraph', text, links: [] };
   }
   return undefined;
 }
@@ -184,9 +163,9 @@ async function imageToDataUrl(sourceUrl: string): Promise<string | undefined> {
       const reader = new FileReader();
       reader.addEventListener('load', () => {
         if (typeof reader.result === 'string') resolve(reader.result);
-        else reject(new Error('La imagen no produjo un resultado legible.'));
+        else reject(new Error(copy.errors.imageUnreadable));
       }, { once: true });
-      reader.addEventListener('error', () => reject(reader.error ?? new Error('No se pudo leer la imagen.')), { once: true });
+      reader.addEventListener('error', () => reject(reader.error ?? new Error(copy.errors.imageReadFailed)), { once: true });
       reader.readAsDataURL(blob);
     });
   } catch {
@@ -215,8 +194,24 @@ export async function extractSemanticDocument(
   const blocks: SemanticBlock[] = [];
   const seen = new Set<Element>();
 
+  const rootSet = new Set(roots);
+  const inlineRuns = new WeakMap<Element, boolean>();
+
+  /** Inline run members: inline elements whose whole subtree is inline as well (memoized). */
+  const isInlineRun = (element: Element): boolean => {
+    const cached = inlineRuns.get(element);
+    if (cached !== undefined) return cached;
+    const result =
+      isInlineTag(element) &&
+      !element.shadowRoot &&
+      Array.from(element.children).every((child) => !excluded.has(child) && isInlineRun(child));
+    inlineRuns.set(element, result);
+    return result;
+  };
+
   const visit = (element: Element): void => {
     if (seen.has(element) || isExcluded(element, excluded) || IGNORED_TAGS.has(element.tagName)) return;
+    if (CHROME_TAGS.has(element.tagName) && !rootSet.has(element)) return;
     seen.add(element);
     if (!isVisible(element)) return;
 
@@ -225,15 +220,42 @@ export async function extractSemanticDocument(
       blocks.push(block);
       return;
     }
+    visitChildren(element);
+  };
 
-    const ownText = element.tagName === 'LABEL' ? '' : directText(element);
-    if (ownText) blocks.push({ type: 'paragraph', text: ownText, links: [] });
-    for (const child of elementChildren(element)) visit(child);
+  const visitChildren = (element: Element): void => {
+    // Labels wrap form controls whose block already carries the label text.
+    const skipText =
+      element.tagName === 'LABEL' && element.querySelector('input, select, textarea') !== null;
+    let parts: string[] = [];
+    let links: SemanticLink[] = [];
+    const flush = (): void => {
+      const text = normalizeText(parts.join(''));
+      if (text) blocks.push({ type: 'paragraph', text, links });
+      parts = [];
+      links = [];
+    };
 
-    if (!ownText && elementChildren(element).length === 0 && !BLOCK_TAGS.has(element.tagName)) {
-      const text = normalizeText(element.textContent);
-      if (text) blocks.push({ type: 'paragraph', text, links: linksFrom(element) });
+    for (const node of childNodesOf(element)) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (!skipText) parts.push(node.textContent ?? '');
+        continue;
+      }
+      if (!(node instanceof Element)) continue;
+      if (isInlineRun(node)) {
+        if (seen.has(node) || excluded.has(node) || !isVisible(node)) continue;
+        seen.add(node);
+        if (node.tagName === 'BR') parts.push(' ');
+        else if (!skipText) {
+          parts.push((node as HTMLElement).innerText || node.textContent || '');
+          links.push(...linksFrom(node));
+        }
+        continue;
+      }
+      flush();
+      visit(node);
     }
+    flush();
   };
 
   roots.forEach(visit);
@@ -260,6 +282,6 @@ export async function extractSemanticDocument(
     },
     scope,
     document: semanticDocument,
-    warnings: blocks.length === 0 ? ['No se encontró contenido legible en la selección.'] : [],
+    warnings: blocks.length === 0 ? [copy.extraction.noReadableContent] : [],
   };
 }
