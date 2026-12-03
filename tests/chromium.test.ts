@@ -7,6 +7,11 @@ describe('adaptador PDF de Chromium', () => {
   const detach = vi.fn();
   const sendCommand = vi.fn();
   const contains = vi.fn();
+  const eventListeners = new Set<(source: { tabId?: number }, method: string, params?: object) => void>();
+  const listenerApi = <T,>(set: Set<T>) => ({
+    addListener: (listener: T) => set.add(listener),
+    removeListener: (listener: T) => set.delete(listener),
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -19,9 +24,16 @@ describe('adaptador PDF de Chromium', () => {
       }
       return Promise.resolve(method === 'Page.printToPDF' ? { data: btoa('%PDF-prueba') } : {});
     });
+    eventListeners.clear();
     vi.stubGlobal('chrome', {
       permissions: { contains },
-      debugger: { attach, detach, sendCommand },
+      debugger: {
+        attach,
+        detach,
+        sendCommand,
+        onEvent: listenerApi(eventListeners),
+        onDetach: listenerApi(new Set()),
+      },
     });
   });
 
@@ -53,6 +65,22 @@ describe('adaptador PDF de Chromium', () => {
       }),
     );
     expect(detach).toHaveBeenCalledWith({ tabId: 12 });
+  });
+
+  it('descarta el PDF si la pestaña navega mientras imprime', async () => {
+    sendCommand.mockImplementation((_target: unknown, method: string) => {
+      if (method === 'Page.printToPDF') {
+        for (const listener of eventListeners) {
+          listener({ tabId: 12 }, 'Page.frameNavigated', { frame: { id: 'main' } });
+        }
+        return Promise.resolve({ data: btoa('%PDF-otra') });
+      }
+      return Promise.resolve({});
+    });
+
+    await expect(captureTabAsPdf(12, DEFAULT_PRINT_SETTINGS)).rejects.toThrow('navegó');
+    expect(detach).toHaveBeenCalled();
+    expect(eventListeners.size).toBe(0);
   });
 
   it('no amplía una vista más estrecha que el área imprimible', async () => {

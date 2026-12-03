@@ -59,6 +59,20 @@ export async function captureTabAsPdf(
 
   const target: chrome.debugger.Debuggee = { tabId };
   let attached = false;
+  let interruption: string | undefined;
+  // Any main-frame navigation or forced detach while printing invalidates the PDF.
+  const onEvent = (source: chrome.debugger.Debuggee, method: string, params?: object): void => {
+    if (source.tabId !== tabId) return;
+    const frame = (params as { frame?: { parentId?: string } } | undefined)?.frame;
+    if (method === 'Page.frameNavigated' && frame && !frame.parentId) {
+      interruption = 'La página navegó durante la captura; no se guardó la vista.';
+    }
+  };
+  const onDetach = (source: chrome.debugger.Debuggee): void => {
+    if (source.tabId === tabId) interruption ??= 'La captura se interrumpió porque se cerró la depuración.';
+  };
+  chrome.debugger.onEvent.addListener(onEvent);
+  chrome.debugger.onDetach.addListener(onDetach);
   try {
     await chrome.debugger.attach(target, PROTOCOL_VERSION);
     attached = true;
@@ -85,15 +99,19 @@ export async function captureTabAsPdf(
       preferCSSPageSize: false,
       transferMode: 'ReturnAsBase64',
     })) as PrintToPdfResult;
+    if (interruption) throw new Error(interruption);
     if (!result.data) throw new Error('El navegador no devolvió datos PDF.');
     return decodeBase64(result.data);
   } catch (error) {
+    if (interruption) throw new Error(interruption);
     const message = error instanceof Error ? error.message : String(error);
     if (/another debugger|already attached|debugger is already/i.test(message)) {
       throw new Error('Cierra DevTools en esta pestaña y vuelve a intentar el PDF visual.');
     }
     throw new Error(`No se pudo crear el PDF visual: ${message}`);
   } finally {
+    chrome.debugger.onEvent.removeListener(onEvent);
+    chrome.debugger.onDetach.removeListener(onDetach);
     if (attached) {
       try {
         await chrome.debugger.sendCommand(target, 'Emulation.setEmulatedMedia', { media: '' });
