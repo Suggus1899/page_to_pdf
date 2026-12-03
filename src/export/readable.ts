@@ -2,19 +2,18 @@ import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import type { SemanticBlock, SemanticLink } from '../domain/types';
+import { safeLinkUrl } from '../utils/url';
 import type { PdfWorkerRequest } from './types';
 
 pdfMake.vfs = pdfFonts as unknown as Record<string, string>;
 
 function linkNotes(links: SemanticLink[]): Content[] {
   if (links.length === 0) return [];
-  return links.map((link) => ({
-    text: `${link.label}: ${link.url}`,
-    link: link.url,
-    color: '#2563eb',
-    fontSize: 8,
-    margin: [0, 2, 0, 0],
-  }));
+  return links.flatMap((link): Content[] => {
+    const url = safeLinkUrl(link.url);
+    if (!url) return [];
+    return [{ text: `${link.label}: ${url}`, link: url, color: '#2563eb', fontSize: 8, margin: [0, 2, 0, 0] }];
+  });
 }
 
 function blockToContent(block: SemanticBlock): Content[] {
@@ -68,22 +67,28 @@ function blockToContent(block: SemanticBlock): Content[] {
       ];
     case 'quote':
       return [{ text: block.text, style: 'quote' }];
-    case 'figure':
+    case 'figure': {
       if (block.dataUrl) {
         return [
           { image: block.dataUrl, fit: [480, 360], margin: [0, 8, 0, 4] },
           { text: block.caption || block.alt, style: 'caption' },
         ];
       }
+      const sourceLink = safeLinkUrl(block.sourceUrl);
       return [
         {
           text: `[Imagen: ${block.caption || block.alt}]${block.sourceUrl ? `\n${block.sourceUrl}` : ''}`,
           style: 'caption',
-          ...(block.sourceUrl ? { link: block.sourceUrl } : {}),
+          ...(sourceLink ? { link: sourceLink } : {}),
         },
       ];
-    case 'link':
-      return [{ text: `${block.label}: ${block.url}`, link: block.url, color: '#2563eb' }];
+    }
+    case 'link': {
+      const url = safeLinkUrl(block.url);
+      return url
+        ? [{ text: `${block.label}: ${url}`, link: url, color: '#2563eb' }]
+        : [{ text: block.label, style: 'paragraph' }];
+    }
     case 'section-break':
       return [{ text: '', pageBreak: 'after' }];
   }
@@ -127,6 +132,7 @@ export async function generateReadablePdf(
   ];
 
   request.items.forEach(({ item, document }, index) => {
+    const sourceLink = safeLinkUrl(item.url);
     content.push(
       {
         text: item.title,
@@ -137,7 +143,7 @@ export async function generateReadablePdf(
       {
         text: [
           { text: 'Fuente: ', bold: true },
-          { text: item.url, link: item.url, color: '#2563eb' },
+          sourceLink ? { text: item.url, link: sourceLink, color: '#2563eb' } : { text: item.url },
           { text: `\nCapturado: ${new Date(item.capturedAt).toLocaleString('es-VE')}` },
         ],
         style: 'source',

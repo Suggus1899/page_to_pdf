@@ -5,6 +5,7 @@ import type {
   SemanticDocument,
   SemanticLink,
 } from '../domain/types';
+import { safeLinkUrl } from '../utils/url';
 
 const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
 // Page chrome is skipped during traversal, but kept when the user selects it explicitly.
@@ -39,12 +40,9 @@ function linksFrom(element: Element): SemanticLink[] {
   if (element instanceof HTMLAnchorElement && element.hasAttribute('href')) anchors.unshift(element);
   for (const anchor of anchors) {
     const label = normalizeText(anchor.innerText || anchor.textContent);
-    if (!label) continue;
-    try {
-      links.push({ label, url: new URL(anchor.href, location.href).href });
-    } catch {
-      // Ignore malformed links rather than dropping the surrounding text.
-    }
+    const url = safeLinkUrl(anchor.href, location.href);
+    // Unsafe or malformed links are dropped without losing the surrounding text.
+    if (label && url) links.push({ label, url });
   }
   return links;
 }
@@ -140,10 +138,11 @@ function blockForElement(element: Element): SemanticBlock | undefined {
   }
   if (tag === 'IFRAME') {
     const iframe = element as HTMLIFrameElement;
+    const url = safeLinkUrl(iframe.src);
     return {
       type: 'paragraph',
       text: `[Contenido incrustado no capturado: ${iframe.title || iframe.src || 'iframe'}]`,
-      links: iframe.src ? [{ label: iframe.title || 'Contenido incrustado', url: iframe.src }] : [],
+      links: url ? [{ label: iframe.title || 'Contenido incrustado', url }] : [],
     };
   }
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) {
@@ -151,8 +150,8 @@ function blockForElement(element: Element): SemanticBlock | undefined {
     return value ? { type: 'paragraph', text: value, links: [] } : undefined;
   }
   if (tag === 'A' && text) {
-    const anchor = element as HTMLAnchorElement;
-    return { type: 'link', label: text, url: anchor.href };
+    const url = safeLinkUrl((element as HTMLAnchorElement).href, location.href);
+    return url ? { type: 'link', label: text, url } : { type: 'paragraph', text, links: [] };
   }
   return undefined;
 }

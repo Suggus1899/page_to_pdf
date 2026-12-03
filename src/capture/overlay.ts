@@ -201,7 +201,7 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
           <button class="secondary back" type="button">Volver</button>
           <button class="primary save" type="button">Guardar vista</button>
         </header>
-        <iframe title="Contenido seleccionado"></iframe>
+        <iframe title="Contenido seleccionado" sandbox=""></iframe>
       `;
       const frame = preview.querySelector<HTMLIFrameElement>('iframe')!;
       frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body>${html}</body></html>`;

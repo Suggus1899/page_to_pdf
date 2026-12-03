@@ -42,17 +42,30 @@ const STYLE_PROPERTIES = [
   'overflow-wrap',
 ] as const;
 
-function containsExcluded(element: Element, excluded: ReadonlySet<Element>): boolean {
-  for (const candidate of excluded) {
-    if (candidate === element) return true;
+// SVG and MathML report lowercase tag names, so comparisons use upper case.
+const DROPPED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'OBJECT', 'EMBED']);
+const URL_ATTRIBUTES = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'poster']);
+
+function isScriptUrl(value: string): boolean {
+  // Browsers ignore whitespace and control characters before the scheme.
+  // eslint-disable-next-line no-control-regex
+  return /^(javascript|vbscript|data:text\/html)/i.test(value.replace(/[\u0000-\u0020]/g, ''));
+}
+
+function sanitizeAttributes(clone: Element): void {
+  for (const attribute of Array.from(clone.attributes)) {
+    const name = attribute.name.toLowerCase();
+    if (name.startsWith('on') || name === 'srcdoc') clone.removeAttribute(attribute.name);
+    else if (URL_ATTRIBUTES.has(name) && isScriptUrl(attribute.value)) {
+      clone.removeAttribute(attribute.name);
+    }
   }
-  return false;
 }
 
 function cloneNodeWithStyles(node: Node, excluded: ReadonlySet<Element>): Node | undefined {
   if (node.nodeType === Node.TEXT_NODE) return node.cloneNode();
-  if (!(node instanceof Element) || containsExcluded(node, excluded)) return undefined;
-  if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(node.tagName)) return undefined;
+  if (!(node instanceof Element) || excluded.has(node)) return undefined;
+  if (DROPPED_TAGS.has(node.tagName.toUpperCase())) return undefined;
 
   if (node instanceof HTMLCanvasElement) {
     try {
@@ -75,9 +88,7 @@ function cloneNodeWithStyles(node: Node, excluded: ReadonlySet<Element>): Node |
 
   const clone = node.cloneNode(false) as HTMLElement;
   clone.removeAttribute('id');
-  for (const attribute of Array.from(clone.attributes)) {
-    if (attribute.name.startsWith('on')) clone.removeAttribute(attribute.name);
-  }
+  sanitizeAttributes(clone);
 
   const computed = getComputedStyle(node);
   for (const property of STYLE_PROPERTIES) {

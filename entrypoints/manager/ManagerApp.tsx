@@ -25,6 +25,7 @@ import {
   updateCollection,
 } from '../../src/storage/database';
 import { buildPdfFilename, formatBytes } from '../../src/utils/filename';
+import { safeLinkUrl } from '../../src/utils/url';
 import { BrandMark } from '../../src/ui/BrandMark';
 import { SemanticPreview } from './SemanticPreview';
 
@@ -526,9 +527,13 @@ export function ManagerApp() {
                       }}
                       onBlur={(event) => runAction(() => renameCaptureItem(item.id, event.target.value))}
                     />
-                    <a className="item-url" href={item.url} target="_blank" rel="noreferrer">
-                      {item.url}<span aria-hidden="true"> ↗</span>
-                    </a>
+                    {safeLinkUrl(item.url) ? (
+                      <a className="item-url" href={safeLinkUrl(item.url)} target="_blank" rel="noreferrer">
+                        {item.url}<span aria-hidden="true"> ↗</span>
+                      </a>
+                    ) : (
+                      <span className="item-url">{item.url}</span>
+                    )}
                     <div className="item-details">
                       <div className="chips">
                         <span className="chip">{item.scope.kind === 'full-page' ? 'Página completa' : 'Secciones'}</span>

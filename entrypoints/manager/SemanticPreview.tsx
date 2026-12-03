@@ -1,4 +1,11 @@
+import type { ReactNode } from 'react';
 import type { SemanticBlock, SemanticDocument } from '../../src/domain/types';
+import { safeLinkUrl } from '../../src/utils/url';
+
+function SafeLink({ url, children }: { url: string; children: ReactNode }) {
+  const href = safeLinkUrl(url);
+  return href ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <>{children}</>;
+}
 
 function Block({ block }: { block: SemanticBlock }) {
   switch (block.type) {
@@ -38,7 +45,7 @@ function Block({ block }: { block: SemanticBlock }) {
         </figure>
       );
     case 'link':
-      return <p><a href={block.url} target="_blank" rel="noreferrer">{block.label}</a></p>;
+      return <p><SafeLink url={block.url}>{block.label}</SafeLink></p>;
     case 'section-break':
       return <hr />;
   }
@@ -47,7 +54,7 @@ export function SemanticPreview({ document }: { document: SemanticDocument }) {
   return (
     <article className="semantic-preview">
       <h1>{document.title}</h1>
-      <p className="muted"><a href={document.url} target="_blank" rel="noreferrer">{document.url}</a></p>
+      <p className="muted"><SafeLink url={document.url}>{document.url}</SafeLink></p>
       {document.blocks.map((block, index) => <Block key={index} block={block} />)}
     </article>
   );
