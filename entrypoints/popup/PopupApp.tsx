@@ -14,6 +14,7 @@ import {
   listCollections,
   updateCollection,
 } from '../../src/storage/database';
+import { PrintSettingsFields } from '../../src/ui/PrintSettingsFields';
 import { formatBytes } from '../../src/utils/filename';
 import { BrandMark } from '../../src/ui/BrandMark';
 
@@ -73,13 +74,6 @@ export function PopupApp() {
     await refresh();
   };
 
-  const enableVisualCapture = async (): Promise<void> => {
-    if (!selected) return;
-    if (!selected.captureFaithful) {
-      await updateCollection(selected.id, { captureFaithful: true });
-    }
-  };
-
   const updatePrintSettings = async (
     printSettings: Partial<CollectionDraft['printSettings']>,
   ): Promise<void> => {
@@ -92,7 +86,6 @@ export function PopupApp() {
     if (!selected) return;
     setBusy(true);
     try {
-      await enableVisualCapture();
       const runtimeMessage: RuntimeMessage = {
         version: MESSAGE_PROTOCOL_VERSION,
         type: 'capture/start',
@@ -202,68 +195,11 @@ export function PopupApp() {
               <span className="chevron" aria-hidden="true">⌄</span>
             </summary>
             <div className="quick-settings-grid">
-              <label className="field">
-                <span>Papel</span>
-                <select
-                  value={selected.printSettings.paper}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    paper: event.target.value as 'letter' | 'a4',
-                  }))}
-                >
-                  <option value="letter">Carta</option>
-                  <option value="a4">A4</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Orientación</span>
-                <select
-                  value={selected.printSettings.orientation}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    orientation: event.target.value as 'portrait' | 'landscape',
-                  }))}
-                >
-                  <option value="portrait">Vertical</option>
-                  <option value="landscape">Horizontal</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Margen</span>
-                <select
-                  value={selected.printSettings.marginInches}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    marginInches: Number(event.target.value),
-                  }))}
-                >
-                  <option value="0.25">Estrecho</option>
-                  <option value="0.5">Normal</option>
-                  <option value="0.75">Amplio</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Escala</span>
-                <select
-                  value={selected.printSettings.scale}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    scale: Number(event.target.value),
-                  }))}
-                >
-                  <option value="0.75">75%</option>
-                  <option value="0.9">90%</option>
-                  <option value="1">100%</option>
-                  <option value="1.1">110%</option>
-                  <option value="1.25">125%</option>
-                </select>
-              </label>
-              <label className="background-option">
-                <input
-                  type="checkbox"
-                  checked={selected.printSettings.printBackground}
-                  onChange={(event) => runAction(() => updatePrintSettings({
-                    printBackground: event.target.checked,
-                  }))}
-                />
-                <span><strong>Imprimir fondos</strong><small>Conserva colores e imágenes.</small></span>
-              </label>
+              <PrintSettingsFields
+                settings={selected.printSettings}
+                toggleClassName="background-option"
+                onChange={(printSettings) => runAction(() => updatePrintSettings(printSettings))}
+              />
             </div>
           </details>
         ) : null}
