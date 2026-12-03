@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Extensión Chromium para recopilar múltiples vistas web y exportarlas como PDF.",
   "scripts": {
+    "postinstall": "wxt prepare",
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
