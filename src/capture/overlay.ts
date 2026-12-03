@@ -49,6 +49,22 @@ export function describeSelectedElement(element: Element): string {
   return `${element.tagName.toLowerCase()}${id}${className}`;
 }
 
+/** Keeps Tab focus cycling inside the overlay's active container. */
+function trapTab(event: KeyboardEvent, container: ParentNode, root: ShadowRoot): void {
+  if (event.key !== 'Tab') return;
+  const focusable = Array.from(container.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+  if (focusable.length === 0) return;
+  event.preventDefault();
+  const current = focusable.indexOf(root.activeElement as HTMLButtonElement);
+  const step = event.shiftKey ? -1 : 1;
+  const next = current === -1 ? 0 : (current + step + focusable.length) % focusable.length;
+  focusable[next]!.focus();
+}
+
+function isPageElement(element: Element | null | undefined, host: Element): element is Element {
+  return Boolean(element) && element !== host && element !== document.documentElement && element !== document.body;
+}
+
 function normalizeIncluded(elements: Element[], candidate: Element): Element[] {
   if (elements.includes(candidate)) return elements.filter((element) => element !== candidate);
   if (elements.some((element) => element.contains(candidate))) return elements;
@@ -80,6 +96,8 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
       <button class="primary preview-button" type="button">Vista previa</button>
     </div>
     <div class="hint">Pasa el cursor y haz clic en el contenido. Usa Excluir para quitar subbloques. Esc cancela.</div>
+    <div class="hint">Teclado: flechas para moverte entre bloques (↑ padre, ↓ hijo, ← → hermanos), Intro para marcar.</div>
+    <div class="hint cursor" aria-live="polite"></div>
   `;
   root.append(markers, panel);
 
@@ -91,6 +109,7 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
   const actions: Array<{ kind: 'include' | 'exclude'; before: Element[] }> = [];
 
   const status = panel.querySelector<HTMLElement>('.status')!;
+  const cursorStatus = panel.querySelector<HTMLElement>('.cursor')!;
   const includeButton = panel.querySelector<HTMLButtonElement>('.include')!;
   const excludeButton = panel.querySelector<HTMLButtonElement>('.exclude')!;
   const undoButton = panel.querySelector<HTMLButtonElement>('.undo')!;
@@ -135,13 +154,7 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
     renderMarkers();
   };
 
-  const onPageClick = (event: MouseEvent): void => {
-    if (showingPreview || event.composedPath().includes(host)) return;
-    const target = targetAt(event);
-    if (!target) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-
+  const toggle = (target: Element): void => {
     if (mode === 'include') {
       actions.push({ kind: 'include', before: included });
       included = normalizeIncluded(included, target);
@@ -154,6 +167,35 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
     }
     updateStatus();
     renderMarkers();
+  };
+
+  const onPageClick = (event: MouseEvent): void => {
+    if (showingPreview || event.composedPath().includes(host)) return;
+    const target = targetAt(event);
+    if (!target) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    toggle(target);
+  };
+
+  const moveCursor = (key: string): boolean => {
+    const current = hover ?? document.querySelector('main') ?? document.body.firstElementChild;
+    if (!current) return false;
+    let next: Element | null | undefined = current;
+    if (hover) {
+      if (key === 'ArrowUp') next = current.parentElement;
+      else if (key === 'ArrowDown') next = current.firstElementChild;
+      else if (key === 'ArrowLeft') next = current.previousElementSibling;
+      else if (key === 'ArrowRight') next = current.nextElementSibling;
+    }
+    if (!isPageElement(next, host)) return true;
+    hover = next;
+    // Focus leaves the panel so Enter marks the block instead of pressing a button.
+    (root.activeElement as HTMLElement | null)?.blur();
+    next.scrollIntoView?.({ block: 'nearest' });
+    cursorStatus.textContent = `Bloque actual: ${describeSelectedElement(next)}`;
+    renderMarkers();
+    return true;
   };
 
   const onViewportChange = (): void => renderMarkers();
@@ -174,7 +216,23 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
     };
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') cancel();
+      const preview = root.querySelector('.preview');
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (preview) closePreview();
+        else cancel();
+        return;
+      }
+      trapTab(event, preview ?? panel, root);
+      if (preview) return;
+      if (event.key.startsWith('Arrow') && moveCursor(event.key)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else if (event.key === 'Enter' && hover && !event.composedPath().includes(host)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        toggle(hover);
+      }
     };
 
     const closePreview = (): void => {
@@ -182,6 +240,7 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
       showingPreview = false;
       panel.style.display = '';
       renderMarkers();
+      previewButton.focus();
     };
 
     const openPreview = (): void => {
@@ -272,6 +331,7 @@ export function confirmPreparedCapture(summary: PreparationSummary): Promise<boo
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') finish(false);
+      trapTab(event, panel, root);
     };
     panel.querySelector<HTMLButtonElement>('.cancel')!.addEventListener('click', () => finish(false));
     panel.querySelector<HTMLButtonElement>('.save')!.addEventListener('click', () => finish(true));
