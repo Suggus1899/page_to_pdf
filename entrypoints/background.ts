@@ -1,6 +1,7 @@
 import type { CapturePayload, CollectionDraft } from '../src/domain/types';
 import { captureTabAsPdf, hasDebuggerPermission } from '../src/pdf/chromium';
 import {
+  isCapturePayload,
   isRuntimeMessage,
   MESSAGE_PROTOCOL_VERSION,
   type RuntimeMessage,
@@ -82,16 +83,49 @@ async function handleSelectionStart(
   return { ok: true };
 }
 
+/** Popup and manager pages: same extension, no tab. */
+function isExtensionPage(sender: Browser.runtime.MessageSender): boolean {
+  return (
+    sender.id === browser.runtime.id &&
+    sender.tab === undefined &&
+    Boolean(sender.url?.startsWith(browser.runtime.getURL('/')))
+  );
+}
+
+/** The capture runtime injected in a tab's top frame. */
+function isCaptureFrame(sender: Browser.runtime.MessageSender): sender is Browser.runtime.MessageSender & {
+  tab: Browser.tabs.Tab & { id: number };
+} {
+  return sender.id === browser.runtime.id && sender.tab?.id !== undefined && sender.frameId === 0;
+}
+
+// Same-document SPA navigations can change the path, so only the origin is compared.
+function sameOrigin(a: string, b: string | undefined): boolean {
+  try {
+    return b !== undefined && new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+}
+
+const REJECTED: RuntimeResponse = { ok: false, error: 'Mensaje no autorizado.' };
+
 async function handleMessage(
   message: RuntimeMessage,
   sender: Browser.runtime.MessageSender,
 ): Promise<RuntimeResponse> {
-  if (message.type === 'capture/full') return handleFullCapture(message);
-  if (message.type === 'capture/select') return handleSelectionStart(message);
+  if (message.type === 'capture/full') {
+    return isExtensionPage(sender) ? handleFullCapture(message) : REJECTED;
+  }
+  if (message.type === 'capture/select') {
+    return isExtensionPage(sender) ? handleSelectionStart(message) : REJECTED;
+  }
   if (message.type === 'capture/selection-ready') {
-    const tabId = sender.tab?.id;
-    if (tabId === undefined) return { ok: false, error: 'Se perdió la pestaña capturada.' };
-    return storeCapture(tabId, message.collectionId, message.payload);
+    if (!isCaptureFrame(sender)) return REJECTED;
+    if (!isCapturePayload(message.payload) || !sameOrigin(message.payload.url, sender.url)) {
+      return { ok: false, error: 'La captura recibida no es válida.' };
+    }
+    return storeCapture(sender.tab.id, message.collectionId, message.payload);
   }
   return { ok: false, error: 'Mensaje no reconocido por el coordinador.' };
 }

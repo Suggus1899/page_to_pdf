@@ -76,6 +76,8 @@ describe('coordinador de captura visual', () => {
     vi.stubGlobal('defineBackground', (setup: () => void) => setup());
     vi.stubGlobal('browser', {
       runtime: {
+        id: 'extension-id',
+        getURL: (path: string) => 'chrome-extension://extension-id' + path,
         onInstalled: { addListener: vi.fn() },
         onMessage: {
           addListener: vi.fn((listener: RuntimeListener) => {
@@ -99,10 +101,19 @@ describe('coordinador de captura visual', () => {
     vi.unstubAllGlobals();
   });
 
-  async function dispatch(message: RuntimeMessage): Promise<RuntimeResponse> {
+  const tabSender = {
+    id: 'extension-id',
+    tab: { id: 21 } as Browser.tabs.Tab,
+    frameId: 0,
+    url: payload.url,
+  } as Browser.runtime.MessageSender;
+
+  async function dispatch(
+    message: RuntimeMessage,
+    sender: Browser.runtime.MessageSender = tabSender,
+  ): Promise<RuntimeResponse> {
     if (!runtimeListener) throw new Error('El listener de fondo no fue registrado.');
     return new Promise((resolve) => {
-      const sender = { tab: { id: 21 } as Browser.tabs.Tab } as Browser.runtime.MessageSender;
       expect(runtimeListener?.(message, sender, resolve)).toBe(true);
     });
   }
@@ -139,5 +150,31 @@ describe('coordinador de captura visual', () => {
     expect(response.ok).toBe(true);
     expect(mocks.captureTabAsPdf).toHaveBeenCalledWith(21, DEFAULT_PRINT_SETTINGS);
     expect(mocks.addCapture).toHaveBeenCalledWith(collection.id, payload, visualPdf);
+  });
+
+  it('rechaza órdenes de captura que no vienen de páginas de la extensión', async () => {
+    const response = await dispatch(
+      { version: 1, type: 'capture/full', collectionId: collection.id, faithful: true },
+      tabSender,
+    );
+    expect(response).toEqual({ ok: false, error: 'Mensaje no autorizado.' });
+  });
+
+  it('rechaza capturas de otras extensiones, subframes o con datos inválidos', async () => {
+    const message: RuntimeMessage = {
+      version: 1,
+      type: 'capture/selection-ready',
+      collectionId: collection.id,
+      faithful: true,
+      payload,
+    };
+    expect((await dispatch(message, { ...tabSender, id: 'otra' })).ok).toBe(false);
+    expect((await dispatch(message, { ...tabSender, frameId: 3 })).ok).toBe(false);
+    expect((await dispatch(message, { ...tabSender, url: 'https://otra.test/' })).ok).toBe(false);
+    expect(
+      (await dispatch({ ...message, payload: { ...payload, document: null } as unknown as typeof payload })).ok,
+    ).toBe(false);
+    expect(mocks.captureTabAsPdf).not.toHaveBeenCalled();
+    expect(mocks.addCapture).not.toHaveBeenCalled();
   });
 });
