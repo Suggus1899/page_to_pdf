@@ -26,6 +26,7 @@ import {
   updateCollection,
 } from '../../src/storage/database';
 import { buildPdfFilename, formatBytes } from '../../src/utils/filename';
+import { formatDateTime } from '../../src/utils/format';
 import { safeLinkUrl } from '../../src/utils/url';
 import { BrandMark } from '../../src/ui/BrandMark';
 import { PrintSettingsFields } from '../../src/ui/PrintSettingsFields';
@@ -486,7 +487,7 @@ export function ManagerApp() {
                       </div>
                       <div className="item-meta muted">
                         <span>{formatBytes(item.bytesUsed)}</span>
-                        <span>{new Date(item.capturedAt).toLocaleString('es-VE')}</span>
+                        <span>{formatDateTime(item.capturedAt)}</span>
                       </div>
                     </div>
                   </div>

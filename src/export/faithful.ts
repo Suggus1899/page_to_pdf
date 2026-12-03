@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { formatDateTime } from '../utils/format';
 import type { PrintSettings } from '../domain/types';
 import type { PdfWorkerRequest } from './types';
 
@@ -35,6 +36,25 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
     lines.push(line);
   }
   return lines;
+}
+
+/** Adds an invisible clickable area on `page` that jumps to the top of `target`. */
+function linkToPage(
+  output: PDFDocument,
+  page: PDFPage,
+  target: PDFPage,
+  rect: [number, number, number, number],
+): void {
+  const annotation = output.context.register(
+    output.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: rect,
+      Border: [0, 0, 0],
+      Dest: [target.ref, 'XYZ', null, target.getHeight(), null],
+    }),
+  );
+  page.node.addAnnot(annotation);
 }
 
 function drawLines(
@@ -102,6 +122,7 @@ export async function generateFaithfulPdf(
     nextStart += 1 + source.getPageCount();
   });
 
+  const tocRows: Array<{ page: PDFPage; y: number }> = [];
   for (let pageIndex = 0; pageIndex < tocPageCount; pageIndex += 1) {
     const page = output.addPage(size);
     page.drawText('Índice', { x: margin, y: size[1] - margin - 8, size: 24, font: bold });
@@ -117,6 +138,7 @@ export async function generateFaithfulPdf(
         size: 10,
         font: bold,
       });
+      tocRows.push({ page, y });
       y -= 24;
     });
   }
@@ -124,6 +146,8 @@ export async function generateFaithfulPdf(
   for (let index = 0; index < request.items.length; index += 1) {
     const { item } = request.items[index]!;
     const separator = output.addPage(size);
+    const row = tocRows[index];
+    if (row) linkToPage(output, row.page, separator, [margin, row.y - 6, size[0] - margin, row.y + 14]);
     const titleLines = wrapText(item.title, bold, 22, size[0] - margin * 2);
     let y = drawLines(separator, titleLines, {
       x: margin,
@@ -141,7 +165,7 @@ export async function generateFaithfulPdf(
       color: rgb(0.15, 0.39, 0.72),
       lineHeight: 13,
     });
-    drawLines(separator, wrapText(`Capturado: ${new Date(item.capturedAt).toLocaleString('es-VE')}`, font, 9, size[0] - margin * 2), {
+    drawLines(separator, wrapText(`Capturado: ${formatDateTime(item.capturedAt)}`, font, 9, size[0] - margin * 2), {
       x: margin,
       y: y - 16,
       size: 9,

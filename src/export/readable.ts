@@ -2,6 +2,7 @@ import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import type { SemanticBlock, SemanticLink } from '../domain/types';
+import { formatDateTime } from '../utils/format';
 import { safeLinkUrl } from '../utils/url';
 import type { PdfWorkerRequest } from './types';
 
@@ -117,7 +118,7 @@ export async function generateReadablePdf(
       margin: [0, 150, 0, 18],
     },
     {
-      text: `${request.items.length} vistas · Exportado ${new Date().toLocaleString('es-VE')}`,
+      text: `${request.items.length} vistas · Exportado ${formatDateTime(new Date())}`,
       style: 'coverMeta',
       pageBreak: 'after',
     },
@@ -142,7 +143,7 @@ export async function generateReadablePdf(
         text: [
           { text: 'Fuente: ', bold: true },
           sourceLink ? { text: item.url, link: sourceLink, color: '#2563eb' } : { text: item.url },
-          { text: `\nCapturado: ${new Date(item.capturedAt).toLocaleString('es-VE')}` },
+          { text: `\nCapturado: ${formatDateTime(item.capturedAt)}` },
         ],
         style: 'source',
         margin: [0, 4, 0, 14],

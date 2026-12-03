@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PRINT_SETTINGS, type CaptureItem, type CollectionDraft } from '../src/domain/types';
 import { generateFaithfulPdf, toFontText } from '../src/export/faithful';
@@ -101,6 +101,14 @@ describe('generadores PDF', () => {
 
     const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBe(6);
+    const tocLinks = pdf.getPage(1).node.Annots()?.asArray() ?? [];
+    expect(tocLinks).toHaveLength(2);
+    const separators = [pdf.getPage(2).ref, pdf.getPage(4).ref];
+    tocLinks.forEach((reference, index) => {
+      const annotation = pdf.context.lookup(reference, PDFDict);
+      const destination = annotation.lookup(PDFName.of('Dest'), PDFArray);
+      expect(destination.get(0)).toBe(separators[index]);
+    });
     expect(pdf.getTitle()).toBe('Investigación multivista');
     expect(progress).toHaveBeenLastCalledWith(100, 'PDF fiel listo');
   });
