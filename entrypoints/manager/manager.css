@@ -410,3 +410,18 @@ body { min-width: 0; }
   .preview-dialog header { align-items: flex-start; flex-wrap: wrap; }
   .preview-content { padding: 16px; }
 }
+
+.action-dialog {
+  width: min(440px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgba(8, 19, 40, 0.28);
+}
+.action-dialog::backdrop { background: rgba(10, 20, 40, 0.55); }
+.action-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+.action-dialog p { margin: 0 0 16px; }
+.action-dialog .field { margin-bottom: 16px; }
+.action-dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }

@@ -30,7 +30,12 @@ import { formatDateTime } from '../../src/utils/format';
 import { safeLinkUrl } from '../../src/utils/url';
 import { BrandMark } from '../../src/ui/BrandMark';
 import { PrintSettingsFields } from '../../src/ui/PrintSettingsFields';
+import { useActionDialog } from './useActionDialog';
 import { SemanticPreview } from './SemanticPreview';
+
+function countViews(count: number): string {
+  return `${count} ${count === 1 ? 'vista' : 'vistas'}`;
+}
 
 interface PreviewState {
   title: string;
@@ -110,6 +115,7 @@ export function ManagerApp() {
   const [preview, setPreview] = useState<PreviewState>();
   const [progress, setProgress] = useState<ProgressState>();
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
+  const { ask, dialog } = useActionDialog();
 
   const reportError = useCallback((error: unknown): void => {
     setNotice({
@@ -166,7 +172,12 @@ export function ManagerApp() {
   };
 
   const addCollection = async (): Promise<void> => {
-    const name = window.prompt('Nombre de la nueva colección', 'Nueva colección');
+    const name = await ask({
+      title: 'Nueva colección',
+      inputLabel: 'Nombre de la colección',
+      initialValue: 'Nueva colección',
+      confirmLabel: 'Crear',
+    });
     if (name === null) return;
     const created = await createCollection(name);
     await refresh(created.id);
@@ -200,7 +211,13 @@ export function ManagerApp() {
   };
 
   const removeItem = async (item: CaptureItem): Promise<void> => {
-    if (!window.confirm('¿Eliminar la vista "' + item.title + '"?')) return;
+    const confirmed = await ask({
+      title: '¿Eliminar esta vista?',
+      message: `«${item.title}» y sus PDF se borrarán de la colección.`,
+      confirmLabel: 'Eliminar vista',
+      danger: true,
+    });
+    if (confirmed === null) return;
     await deleteCaptureItem(item.id);
     await refresh(selectedId);
   };
@@ -281,13 +298,26 @@ export function ManagerApp() {
   };
 
   const removeSelectedCollection = async (): Promise<void> => {
-    if (!selected || !window.confirm('¿Eliminar esta colección y todos sus artefactos?')) return;
+    if (!selected) return;
+    const confirmed = await ask({
+      title: '¿Eliminar esta colección?',
+      message: `«${selected.name}» y todas sus vistas se borrarán de este navegador.`,
+      confirmLabel: 'Eliminar colección',
+      danger: true,
+    });
+    if (confirmed === null) return;
     await deleteCollection(selected.id);
     await refresh();
   };
 
   const eraseEverything = async (): Promise<void> => {
-    if (!window.confirm('¿Borrar todas las colecciones y capturas locales? Esta acción no se puede deshacer.')) return;
+    const confirmed = await ask({
+      title: '¿Borrar todos los datos?',
+      message: 'Se eliminarán todas las colecciones y capturas locales. Esta acción no se puede deshacer.',
+      confirmLabel: 'Borrar todo',
+      danger: true,
+    });
+    if (confirmed === null) return;
     await clearAllData();
     await refresh();
   };
@@ -321,7 +351,7 @@ export function ManagerApp() {
               onClick={() => runAction(() => selectCollection(collection.id))}
             >
               <strong>{collection.name}</strong>
-              <span>{collection.itemCount} vistas · {formatBytes(collection.bytesUsed)}</span>
+              <span>{countViews(collection.itemCount)} · {formatBytes(collection.bytesUsed)}</span>
             </button>
           ))}
         </nav>
@@ -520,6 +550,7 @@ export function ManagerApp() {
           onClose={() => setPreview(undefined)}
         />
       ) : null}
+      {dialog}
     </main>
   );
 }
