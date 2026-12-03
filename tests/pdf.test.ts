@@ -1,7 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PRINT_SETTINGS, type CaptureItem, type CollectionDraft } from '../src/domain/types';
-import { generateFaithfulPdf, toFontText } from '../src/export/faithful';
+import { embedUnicodeFonts, generateFaithfulPdf, toFontText } from '../src/export/faithful';
 import { generateReadablePdf } from '../src/export/readable';
 
 function collection(): CollectionDraft {
@@ -119,16 +119,16 @@ describe('generadores PDF', () => {
         id: 'faithful-unicode',
         profile: 'faithful',
         collection: { ...collection(), name: 'Colección 🚀' },
-        items: [{ item: item('a', 'Docs ✨️ → 日本', 0), pdf: await onePagePdf('A') }],
+        items: [{ item: item('a', 'Docs ✨️ → 日本 Привет', 0), pdf: await onePagePdf('A') }],
       },
       vi.fn(),
     );
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(4);
   });
 
-  it('sustituye solo los caracteres que la fuente no puede codificar', async () => {
-    const font = await (await PDFDocument.create()).embedFont('Helvetica');
-    expect(toFontText('Índice — año ✨️\u202fA', font)).toBe('Índice — año ? A');
+  it('conserva griego y cirílico y sustituye solo lo que la fuente no tiene', async () => {
+    const { font } = await embedUnicodeFonts(await PDFDocument.create());
+    expect(toFontText('Índice — Ωμέγα Привет ✨️\u202fA', font)).toBe('Índice — Ωμέγα Привет ? A');
   });
 
   it('exporta 50 vistas sin bloquear el generador ni perder separadores', async () => {

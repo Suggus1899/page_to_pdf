@@ -1,4 +1,6 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import pdfFonts from 'pdfmake/build/vfs_fonts';
 import { formatDateTime } from '../utils/format';
 import type { PrintSettings } from '../domain/types';
 import type { PdfWorkerRequest } from './types';
@@ -8,8 +10,28 @@ function pageSize(settings: PrintSettings): [number, number] {
   return settings.orientation === 'landscape' ? [base[1], base[0]] : base;
 }
 
-// devwf: standard PDF fonts only cover WinAnsi; unsupported characters (emoji, CJK…)
-// become "?" instead of aborting the export. Embedding a Unicode font would lift this.
+// Roboto is already bundled for the readable export (pdfmake's vfs), so the visual export
+// reuses it instead of shipping another font.
+const ROBOTO = pdfFonts as unknown as Record<string, string>;
+
+function fontBytes(name: 'Roboto-Regular.ttf' | 'Roboto-Medium.ttf'): Uint8Array {
+  const base64 = ROBOTO[name];
+  if (!base64) throw new Error(`Falta la fuente ${name} en el paquete.`);
+  return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+}
+
+/** Embeds subsetted Roboto so titles keep Latin, Greek and Cyrillic text. */
+export async function embedUnicodeFonts(output: PDFDocument): Promise<{ font: PDFFont; bold: PDFFont }> {
+  output.registerFontkit(fontkit);
+  const [font, bold] = await Promise.all([
+    output.embedFont(fontBytes('Roboto-Regular.ttf'), { subset: true }),
+    output.embedFont(fontBytes('Roboto-Medium.ttf'), { subset: true }),
+  ]);
+  return { font, bold };
+}
+
+// devwf: Roboto covers Latin, Greek and Cyrillic; glyphs it lacks (emoji, CJK…) become "?"
+// instead of aborting the export. Covering them would mean bundling a multi-megabyte font.
 const characterSets = new WeakMap<PDFFont, Set<number>>();
 
 export function toFontText(text: string, font: PDFFont): string {
@@ -96,8 +118,7 @@ export async function generateFaithfulPdf(
   }
 
   const output = await PDFDocument.create();
-  const font = await output.embedFont(StandardFonts.Helvetica);
-  const bold = await output.embedFont(StandardFonts.HelveticaBold);
+  const { font, bold } = await embedUnicodeFonts(output);
   const size = pageSize(request.collection.printSettings);
   const margin = request.collection.printSettings.marginInches * 72;
 

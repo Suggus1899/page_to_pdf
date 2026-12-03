@@ -41,7 +41,7 @@ Para capturar archivos locales (`file://`), activa **Permitir acceso a URL de ar
 
 ### Limitaciones conocidas
 
-- El PDF visual usa las fuentes estándar de PDF para portada, índice y separadores: los caracteres fuera de Latin-1 (emoji, escritura CJK…) en esos textos se muestran como `?`. Las páginas capturadas no se ven afectadas.
+- Portada, índice y separadores del PDF visual, y la versión IA, usan Roboto: admiten latín, griego y cirílico, pero los emoji y la escritura CJK de esos textos se muestran como `?` en el PDF visual (y sin glifo en la versión IA). Las páginas capturadas no se ven afectadas.
 - Los `iframe` de otros orígenes no se capturan en la versión IA ni en las secciones; se sustituyen por un aviso con su enlace.
 
 ## Privacidad
