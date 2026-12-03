@@ -46,8 +46,6 @@ function Block({ block }: { block: SemanticBlock }) {
       );
     case 'link':
       return <p><SafeLink url={block.url}>{block.label}</SafeLink></p>;
-    case 'section-break':
-      return <hr />;
   }
 }
 export function SemanticPreview({ document }: { document: SemanticDocument }) {

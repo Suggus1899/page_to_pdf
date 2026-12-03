@@ -89,8 +89,6 @@ function blockToContent(block: SemanticBlock): Content[] {
         ? [{ text: `${block.label}: ${url}`, link: url, color: '#2563eb' }]
         : [{ text: block.label, style: 'paragraph' }];
     }
-    case 'section-break':
-      return [{ text: '', pageBreak: 'after' }];
   }
 }
 

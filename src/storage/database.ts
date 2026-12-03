@@ -91,7 +91,6 @@ export async function createCollection(name: string): Promise<CollectionDraft> {
     itemCount: 0,
     bytesUsed: 0,
     status: 'ready',
-    captureFaithful: true,
     printSettings: { ...DEFAULT_PRINT_SETTINGS },
   };
   await (await getDatabase()).put('collections', collection);
@@ -117,7 +116,6 @@ export async function ensureDefaultCollection(): Promise<CollectionDraft> {
     itemCount: 0,
     bytesUsed: 0,
     status: 'ready',
-    captureFaithful: true,
     printSettings: { ...DEFAULT_PRINT_SETTINGS },
   };
   await store.add(collection);
@@ -127,7 +125,7 @@ export async function ensureDefaultCollection(): Promise<CollectionDraft> {
 
 export async function updateCollection(
   id: string,
-  patch: Partial<Pick<CollectionDraft, 'name' | 'captureFaithful'>> & {
+  patch: Partial<Pick<CollectionDraft, 'name'>> & {
     printSettings?: Partial<PrintSettings>;
   },
 ): Promise<CollectionDraft> {

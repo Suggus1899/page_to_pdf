@@ -35,7 +35,6 @@ const collection: CollectionDraft = {
   itemCount: 0,
   bytesUsed: 0,
   status: 'ready',
-  captureFaithful: false,
   printSettings: DEFAULT_PRINT_SETTINGS,
 };
 

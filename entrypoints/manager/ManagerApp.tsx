@@ -28,6 +28,7 @@ import {
 import { buildPdfFilename, formatBytes } from '../../src/utils/filename';
 import { safeLinkUrl } from '../../src/utils/url';
 import { BrandMark } from '../../src/ui/BrandMark';
+import { PrintSettingsFields } from '../../src/ui/PrintSettingsFields';
 import { SemanticPreview } from './SemanticPreview';
 
 interface PreviewState {
@@ -120,35 +121,35 @@ export function ManagerApp() {
     void action().catch(reportError);
   }, [reportError]);
 
+  // Read through a ref so `refresh` stays stable and selection changes don't refetch twice.
+  const selectedIdRef = useRef('');
+
   const refresh = useCallback(async (preferredId?: string) => {
     let nextCollections = await listCollections();
     if (nextCollections.length === 0) {
       nextCollections = [await ensureDefaultCollection()];
     }
-    const targetId =
-      preferredId && nextCollections.some((entry) => entry.id === preferredId)
-        ? preferredId
-        : selectedId && nextCollections.some((entry) => entry.id === selectedId)
-          ? selectedId
-          : nextCollections[0]!.id;
+    const exists = (id: string | undefined): id is string =>
+      Boolean(id) && nextCollections.some((entry) => entry.id === id);
+    const targetId = exists(preferredId)
+      ? preferredId
+      : exists(selectedIdRef.current)
+        ? selectedIdRef.current
+        : nextCollections[0]!.id;
     const nextItems = await listCaptureItems(targetId);
+    selectedIdRef.current = targetId;
     setCollections(nextCollections);
     setSelectedId(targetId);
     setItems(nextItems);
     setNameDraft(nextCollections.find((entry) => entry.id === targetId)?.name ?? '');
-  }, [selectedId]);
+  }, []);
 
   useEffect(() => {
     runAction(refresh);
-  }, [refresh, runAction]);
-
-  useEffect(() => {
-    const onFocus = (): void => {
-      runAction(() => refresh(selectedId));
-    };
+    const onFocus = (): void => runAction(refresh);
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [refresh, runAction, selectedId]);
+  }, [refresh, runAction]);
 
   useEffect(() => {
     return () => {
@@ -386,70 +387,13 @@ export function ManagerApp() {
             </div>
           </div>
           <div className="settings-fields">
-            <label className="field">
-              <span>Papel</span>
-              <select
-                value={selected.printSettings.paper}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: { paper: event.target.value as 'letter' | 'a4' },
-                }))}
-              >
-                <option value="letter">Carta</option>
-                <option value="a4">A4</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Orientación</span>
-              <select
-                value={selected.printSettings.orientation}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: {
-                    orientation: event.target.value as 'portrait' | 'landscape',
-                  },
-                }))}
-              >
-                <option value="portrait">Vertical</option>
-                <option value="landscape">Horizontal</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Margen</span>
-              <select
-                value={selected.printSettings.marginInches}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: { marginInches: Number(event.target.value) },
-                }))}
-              >
-                <option value="0.25">Estrecho</option>
-                <option value="0.5">Normal</option>
-                <option value="0.75">Amplio</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Escala visual</span>
-              <select
-                value={selected.printSettings.scale}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: { scale: Number(event.target.value) },
-                }))}
-              >
-                <option value="0.75">75%</option>
-                <option value="0.9">90%</option>
-                <option value="1">100%</option>
-                <option value="1.1">110%</option>
-                <option value="1.25">125%</option>
-              </select>
-            </label>
-            <label className="faithful-toggle">
-              <input
-                type="checkbox"
-                checked={selected.printSettings.printBackground}
-                onChange={(event) => runAction(() => updateSettings({
-                  printSettings: { printBackground: event.target.checked },
-                }))}
-              />
-              <span><strong>Imprimir fondos</strong><small>Incluye colores e imágenes.</small></span>
-            </label>
+            <PrintSettingsFields
+              settings={selected.printSettings}
+              toggleClassName="faithful-toggle"
+              scaleLabel="Escala visual"
+              backgroundHint="Incluye colores e imágenes."
+              onChange={(printSettings) => runAction(() => updateSettings({ printSettings }))}
+            />
           </div>
         </section>
 

@@ -13,7 +13,6 @@ function collection(): CollectionDraft {
     itemCount: 2,
     bytesUsed: 0,
     status: 'ready',
-    captureFaithful: true,
     printSettings: { ...DEFAULT_PRINT_SETTINGS },
   };
 }

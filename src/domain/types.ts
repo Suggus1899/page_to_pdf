@@ -24,7 +24,6 @@ export interface CollectionDraft {
   itemCount: number;
   bytesUsed: number;
   status: 'ready';
-  captureFaithful: boolean;
   printSettings: PrintSettings;
 }
 
@@ -57,8 +56,7 @@ export type SemanticBlock =
   | { type: 'code'; text: string; language?: string }
   | { type: 'quote'; text: string }
   | { type: 'figure'; alt: string; caption?: string; sourceUrl?: string; dataUrl?: string }
-  | { type: 'link'; label: string; url: string }
-  | { type: 'section-break' };
+  | { type: 'link'; label: string; url: string };
 
 export interface SemanticDocument {
   schemaVersion: 1;
