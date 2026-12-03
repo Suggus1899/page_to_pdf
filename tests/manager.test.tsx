@@ -60,7 +60,13 @@ describe('administrador', () => {
     download.mockReset();
     download.mockResolvedValue(1);
     vi.mocked(createPdfInWorker).mockClear();
-    vi.stubGlobal('browser', { downloads: { download } });
+    vi.stubGlobal('browser', {
+      downloads: {
+        download,
+        search: vi.fn().mockResolvedValue([{ id: 1, state: 'complete' }]),
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
       value: vi.fn(() => 'blob:pdf-de-prueba'),

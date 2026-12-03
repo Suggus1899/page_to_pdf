@@ -5,6 +5,7 @@ import type {
   SemanticDocument,
 } from '../../src/domain/types';
 import { createPdfInWorker } from '../../src/export/worker-client';
+import { downloadBlob } from '../../src/runtime/downloads';
 import type {
   FaithfulExportItem,
   PdfWorkerRequest,
@@ -262,13 +263,10 @@ export function ManagerApp() {
       const pdf = await createPdfInWorker(request, (percent, label) => {
         setProgress({ percent, label });
       });
-      const objectUrl = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
-      await browser.downloads.download({
-        url: objectUrl,
-        filename: buildPdfFilename(selected.name),
-        saveAs: true,
-      });
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      await downloadBlob(
+        new Blob([pdf], { type: 'application/pdf' }),
+        buildPdfFilename(selected.name),
+      );
       setNotice({ text: 'PDF generado y enviado a Descargas.', error: false });
     } catch (error) {
       setNotice({
