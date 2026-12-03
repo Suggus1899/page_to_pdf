@@ -27,7 +27,12 @@ export async function downloadBlob(blob: Blob, filename: string): Promise<void> 
     throw error;
   }
 
-  // The download may have settled before its id was known.
-  const [item] = await browser.downloads.search({ id: downloadId });
-  if (!item || item.state !== 'in_progress') release();
+  // The download may have settled before its id was known. If the lookup itself fails,
+  // the download did start, so keep listening instead of reporting an error.
+  try {
+    const [item] = await browser.downloads.search({ id: downloadId });
+    if (!item || item.state !== 'in_progress') release();
+  } catch {
+    // onChanged will still release the URL when the download settles.
+  }
 }

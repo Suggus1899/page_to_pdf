@@ -13,13 +13,18 @@ function press(key: string, options: KeyboardEventInit = {}): void {
 
 describe('selector de secciones', () => {
   it('permite marcar bloques y guardar solo con el teclado', async () => {
-    document.body.innerHTML = '<main><section id="a">A</section><section id="b">B</section></main>';
+    document.body.innerHTML =
+      '<main><section id="a">A</section><script>x()</script><section id="b">B</section><style></style></main>';
     const result = runSectionSelector();
     const root = overlayRoot();
 
     press('ArrowDown'); // cursor en <main>
     press('ArrowDown'); // primer hijo
     press('ArrowRight'); // hermano siguiente
+    expect(root.querySelector('.cursor')?.textContent).toContain('section#b');
+    const arrow = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(arrow); // solo quedan nodos no visibles: no se bloquea el scroll
+    expect(arrow.defaultPrevented).toBe(false);
     expect(root.querySelector('.cursor')?.textContent).toContain('section#b');
     press('Enter');
     expect(root.querySelector('.status')?.textContent).toContain('1 incluidos');

@@ -199,4 +199,10 @@ describe('coordinador de captura visual', () => {
     expect(mocks.captureTabAsPdf).not.toHaveBeenCalled();
     expect(mocks.addCapture).not.toHaveBeenCalled();
   });
+
+  it('acepta la captura si solo cambió el fragmento de la URL', async () => {
+    mocks.getTab.mockResolvedValue({ id: 21, url: payload.url + '#seccion-2' });
+    expect((await dispatch(ready)).ok).toBe(true);
+    expect(mocks.addCapture).toHaveBeenCalled();
+  });
 });

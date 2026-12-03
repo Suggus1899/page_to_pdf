@@ -61,8 +61,29 @@ function trapTab(event: KeyboardEvent, container: ParentNode, root: ShadowRoot):
   focusable[next]!.focus();
 }
 
+const NON_CONTENT_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META']);
+
 function isPageElement(element: Element | null | undefined, host: Element): element is Element {
   return Boolean(element) && element !== host && element !== document.documentElement && element !== document.body;
+}
+
+/** Keyboard cursor candidates: rendered content blocks only. */
+function isNavigable(element: Element, host: Element): boolean {
+  if (!isPageElement(element, host) || NON_CONTENT_TAGS.has(element.tagName.toUpperCase())) return false;
+  const style = getComputedStyle(element);
+  return style.display !== 'none' && style.visibility !== 'hidden';
+}
+
+/** Walks from `start` with `step` until a navigable element (or none) is found. */
+function nextNavigable(
+  start: Element | null,
+  step: (element: Element) => Element | null,
+  host: Element,
+): Element | undefined {
+  for (let candidate = start; candidate; candidate = step(candidate)) {
+    if (isNavigable(candidate, host)) return candidate;
+  }
+  return undefined;
 }
 
 function normalizeIncluded(elements: Element[], candidate: Element): Element[] {
@@ -181,14 +202,18 @@ export function runSectionSelector(): Promise<SelectionResult | undefined> {
   const moveCursor = (key: string): boolean => {
     const current = hover ?? document.querySelector('main') ?? document.body.firstElementChild;
     if (!current) return false;
-    let next: Element | null | undefined = current;
+    const forward = (element: Element): Element | null => element.nextElementSibling;
+    const backward = (element: Element): Element | null => element.previousElementSibling;
+    let next: Element | undefined = current;
     if (hover) {
-      if (key === 'ArrowUp') next = current.parentElement;
-      else if (key === 'ArrowDown') next = current.firstElementChild;
-      else if (key === 'ArrowLeft') next = current.previousElementSibling;
-      else if (key === 'ArrowRight') next = current.nextElementSibling;
+      if (key === 'ArrowUp') next = nextNavigable(current.parentElement, (element) => element.parentElement, host);
+      else if (key === 'ArrowDown') next = nextNavigable(current.firstElementChild, forward, host);
+      else if (key === 'ArrowLeft') next = nextNavigable(current.previousElementSibling, backward, host);
+      else if (key === 'ArrowRight') next = nextNavigable(current.nextElementSibling, forward, host);
+      else return false;
     }
-    if (!isPageElement(next, host)) return true;
+    // Nowhere to go: let the arrow key keep its default behaviour (scrolling).
+    if (!next) return false;
     hover = next;
     // Focus leaves the panel so Enter marks the block instead of pressing a button.
     (root.activeElement as HTMLElement | null)?.blur();

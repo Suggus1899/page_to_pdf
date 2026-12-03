@@ -9,7 +9,13 @@ export function useActionDialog(): {
   const [request, setRequest] = useState<DialogRequest>();
   const ask = useCallback(
     (options: DialogOptions) =>
-      new Promise<string | null>((resolve) => setRequest({ ...options, resolve })),
+      new Promise<string | null>((resolve) =>
+        setRequest((previous) => {
+          // Only one dialog at a time: a superseded request counts as cancelled.
+          previous?.resolve(null);
+          return { ...options, resolve };
+        }),
+      ),
     [],
   );
   const dialog = request

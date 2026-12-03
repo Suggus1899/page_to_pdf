@@ -40,10 +40,25 @@ async function injectCaptureRuntime(tab: InjectableTab): Promise<void> {
   }
 }
 
-/** Fails when the tab navigated after the page was prepared, so no stale view is stored. */
+function withoutHash(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Fails when the tab navigated after the page was prepared, so no stale view is stored.
+ * The fragment is ignored: scrollspy pages rewrite it while content is prepared.
+ */
 async function assertTabUnchanged(tabId: number, expectedUrl: string): Promise<void> {
   const tab = await browser.tabs.get(tabId).catch(() => undefined);
-  if (!tab || tab.url !== expectedUrl) {
+  const current = withoutHash(tab?.url);
+  if (!current || current !== withoutHash(expectedUrl)) {
     throw new Error('La página cambió antes de imprimirla. Vuelve a capturar la vista.');
   }
 }

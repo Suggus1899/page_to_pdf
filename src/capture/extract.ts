@@ -74,13 +74,6 @@ function isInlineTag(element: Element): boolean {
   return !/^(block|flex|grid|table|list-item|flow-root)/.test(getComputedStyle(element).display);
 }
 
-/** Inline run members: inline elements whose whole subtree is inline as well. */
-function isInlineRun(element: Element, excluded: ReadonlySet<Element>): boolean {
-  if (!isInlineTag(element) || element.shadowRoot) return false;
-  return Array.from(element.querySelectorAll('*')).every(
-    (descendant) => isInlineTag(descendant) && !excluded.has(descendant),
-  );
-}
 
 
 function tableBlock(table: HTMLTableElement): SemanticBlock | undefined {
@@ -201,6 +194,19 @@ export async function extractSemanticDocument(
   const seen = new Set<Element>();
 
   const rootSet = new Set(roots);
+  const inlineRuns = new WeakMap<Element, boolean>();
+
+  /** Inline run members: inline elements whose whole subtree is inline as well (memoized). */
+  const isInlineRun = (element: Element): boolean => {
+    const cached = inlineRuns.get(element);
+    if (cached !== undefined) return cached;
+    const result =
+      isInlineTag(element) &&
+      !element.shadowRoot &&
+      Array.from(element.children).every((child) => !excluded.has(child) && isInlineRun(child));
+    inlineRuns.set(element, result);
+    return result;
+  };
 
   const visit = (element: Element): void => {
     if (seen.has(element) || isExcluded(element, excluded) || IGNORED_TAGS.has(element.tagName)) return;
@@ -218,7 +224,8 @@ export async function extractSemanticDocument(
 
   const visitChildren = (element: Element): void => {
     // Labels wrap form controls whose block already carries the label text.
-    const skipText = element.tagName === 'LABEL';
+    const skipText =
+      element.tagName === 'LABEL' && element.querySelector('input, select, textarea') !== null;
     let parts: string[] = [];
     let links: SemanticLink[] = [];
     const flush = (): void => {
@@ -234,7 +241,7 @@ export async function extractSemanticDocument(
         continue;
       }
       if (!(node instanceof Element)) continue;
-      if (isInlineRun(node, excluded)) {
+      if (isInlineRun(node)) {
         if (seen.has(node) || excluded.has(node) || !isVisible(node)) continue;
         seen.add(node);
         if (node.tagName === 'BR') parts.push(' ');

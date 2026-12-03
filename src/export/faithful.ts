@@ -10,8 +10,14 @@ function pageSize(settings: PrintSettings): [number, number] {
 
 // devwf: standard PDF fonts only cover WinAnsi; unsupported characters (emoji, CJK…)
 // become "?" instead of aborting the export. Embedding a Unicode font would lift this.
+const characterSets = new WeakMap<PDFFont, Set<number>>();
+
 export function toFontText(text: string, font: PDFFont): string {
-  const supported = new Set(font.getCharacterSet());
+  let supported = characterSets.get(font);
+  if (!supported) {
+    supported = new Set(font.getCharacterSet());
+    characterSets.set(font, supported);
+  }
   return Array.from(text.normalize('NFC'), (character) => {
     if (character === '\n') return character;
     const codePoint = character.codePointAt(0)!;

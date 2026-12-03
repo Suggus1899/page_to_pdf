@@ -109,4 +109,12 @@ describe('extracción semántica', () => {
       { type: 'paragraph', text: 'Menú que debe omitirse', links: [] },
     ]);
   });
+
+  it('conserva etiquetas que no envuelven controles', async () => {
+    document.body.innerHTML = '<div id="a"><label>Total: <b>42</b></label></div>';
+    const root = document.querySelector('#a');
+    if (!root) throw new Error('Fixture inválido');
+    const result = await extractSemanticDocument([root], [], { kind: 'full-page' });
+    expect(result.document.blocks).toEqual([{ type: 'paragraph', text: 'Total: 42', links: [] }]);
+  });
 });
