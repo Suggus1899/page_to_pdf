@@ -41,6 +41,8 @@ test.describe('build Chromium sin empaquetar', () => {
 
     expect(manifest.permissions).toContain('debugger');
     expect(manifest.optional_permissions).toBeUndefined();
+    // The 127.0.0.1 grant belongs to the `--mode e2e` build only.
+    expect(manifest.host_permissions).toBeUndefined();
   });
 
   test('incluye la identidad visual en el manifiesto', () => {
