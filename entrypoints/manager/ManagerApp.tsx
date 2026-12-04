@@ -32,7 +32,7 @@ import { BrandMark } from '../../src/ui/BrandMark';
 import { PrintSettingsFields } from '../../src/ui/PrintSettingsFields';
 import { useActionDialog } from './useActionDialog';
 import { SemanticPreview } from './SemanticPreview';
-import { copy } from '../../src/i18n/es';
+import { copy } from '../../src/i18n';
 
 function countViews(count: number): string {
   return copy.common.views(count);

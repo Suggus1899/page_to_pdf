@@ -8,7 +8,7 @@ import {
   type RuntimeResponse,
 } from '../src/runtime/messages';
 import { addCapture, ensureDefaultCollection, getCollection } from '../src/storage/database';
-import { copy } from '../src/i18n/es';
+import { copy } from '../src/i18n';
 
 type InjectableTab = Browser.tabs.Tab & { id: number; url: string };
 

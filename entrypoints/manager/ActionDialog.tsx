@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { copy } from '../../src/i18n/es';
+import { copy } from '../../src/i18n';
 
 export interface DialogOptions {
   title: string;

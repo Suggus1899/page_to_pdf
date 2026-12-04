@@ -15,7 +15,7 @@ import {
   type RuntimeMessage,
   type RuntimeResponse,
 } from '../src/runtime/messages';
-import { copy } from '../src/i18n/es';
+import { copy } from '../src/i18n';
 
 // Versioned so a stale runtime from a previous build never swallows new messages.
 const INSTALL_FLAG = `__collectionWebPdfCaptureV${MESSAGE_PROTOCOL_VERSION}`;

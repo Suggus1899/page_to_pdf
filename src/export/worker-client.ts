@@ -1,6 +1,6 @@
 import PdfWorker from './pdf.worker?worker';
 import type { PdfWorkerRequest, PdfWorkerResponse } from './types';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 export function createPdfInWorker(
   request: PdfWorkerRequest,

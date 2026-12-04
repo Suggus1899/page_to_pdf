@@ -1,5 +1,5 @@
 const PRINT_SURFACE_ID = '__collection_web_pdf_print_surface__';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 const PRINT_STYLE_ID = '__collection_web_pdf_print_style__';
 
 const STYLE_PROPERTIES = [

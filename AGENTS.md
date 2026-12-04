@@ -18,7 +18,7 @@
 
 - TypeScript strict; avoid `any` at domain boundaries.
 - Keep browser-specific APIs behind small adapters.
-- User-facing strings live in `src/i18n/es.ts` (`copy`); `tests/i18n.test.ts` flags accented literals elsewhere.
+- User-facing strings live in `src/i18n/es.ts` and `src/i18n/en.ts` (same `Catalog` shape); import `copy` from `src/i18n`. `tests/i18n.test.ts` flags accented literals and hard-coded JSX text elsewhere. Unit tests and E2E run in Spanish.
 - No remote code, telemetry, or network backend.
 - Conventional commits: type in English, subject in Spanish, imperative, ≤50 chars.
 - No AI attribution and never bypass Git hooks.

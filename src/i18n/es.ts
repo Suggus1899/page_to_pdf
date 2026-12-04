@@ -1,13 +1,14 @@
 /**
- * Spanish UI catalog. Every user-facing string lives here so a second language only
- * needs a sibling catalog with the same shape (`typeof copy`).
+ * Spanish UI catalog, the source of truth for keys and signatures: other catalogs are
+ * typed as `Catalog`. Code imports `copy` from `src/i18n`, which picks the language.
  * Manifest name and description stay in `public/_locales`, as the browser requires.
  */
 
 const plural = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;
 
-export const copy = {
+export const es = {
+  lang: 'es',
   appName: 'Colección Web PDF',
   common: {
     cancel: 'Cancelar',
@@ -126,6 +127,7 @@ export const copy = {
     selectionStarted: 'Selecciona los bloques directamente en la página.',
   },
   manager: {
+    documentTitle: 'Administrador · Colección Web PDF',
     tagline: 'Archivo multivista',
     collections: 'Colecciones',
     savedCollections: 'Colecciones guardadas',
@@ -207,4 +209,11 @@ export const copy = {
   },
 } as const;
 
-export type Copy = typeof copy;
+/** Literal strings become `string`, so a catalog may word things differently. */
+type Widen<T> = T extends string
+  ? string
+  : T extends (...args: infer A) => infer R
+    ? (...args: A) => Widen<R>
+    : { readonly [K in keyof T]: Widen<T[K]> };
+
+export type Catalog = Widen<typeof es>;

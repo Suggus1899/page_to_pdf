@@ -11,7 +11,7 @@ import {
 import {
   assertCollectionCapacity,
 } from '../domain/limits';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 interface CollectionWebDb extends DBSchema {
   collections: {

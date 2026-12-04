@@ -1,6 +1,6 @@
 import type { PreparationSummary } from './auto-scroll';
 import { buildStyledSelectionHtml } from './print-surface';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 export interface SelectionResult {
   included: Element[];

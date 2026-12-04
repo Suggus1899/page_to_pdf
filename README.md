@@ -24,7 +24,7 @@ La extensión no rastrea el sitio automáticamente: tú decides qué páginas o 
 - Administrador para renombrar, previsualizar, reordenar, eliminar y volver a exportar vistas.
 - PDF visual con portada, índice enlazado, separadores, URL y fecha de captura.
 - Versión secundaria para lectura por IA con encabezados, párrafos, tablas, listas, código, enlaces y metadatos.
-- Interfaz en español con todos los textos centralizados en `src/i18n/es.ts`, listos para añadir otro idioma; el nombre y la descripción de la extensión también están en inglés. Las fechas usan el idioma del navegador.
+- Interfaz en español e inglés según el idioma del navegador: inglés para `en-*` y español en los demás casos, igual que el nombre y la descripción de `public/_locales`. Los textos viven en `src/i18n/es.ts` (referencia de claves) y `src/i18n/en.ts`; el tipo `Catalog` obliga a que ambos tengan las mismas claves. Las fechas usan el idioma del navegador.
 
 ## Cómo funciona
 

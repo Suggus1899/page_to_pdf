@@ -4,7 +4,7 @@ import pdfFonts from 'pdfmake/build/vfs_fonts';
 import { formatDateTime } from '../utils/format';
 import type { PrintSettings } from '../domain/types';
 import type { PdfWorkerRequest } from './types';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 function pageSize(settings: PrintSettings): [number, number] {
   const base: [number, number] = settings.paper === 'a4' ? [595.28, 841.89] : [612, 792];

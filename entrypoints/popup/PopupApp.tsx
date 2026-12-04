@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CollectionDraft } from '../../src/domain/types';
 import { MAX_COLLECTION_BYTES } from '../../src/domain/limits';
-import { copy } from '../../src/i18n/es';
+import { copy } from '../../src/i18n';
 import {
   MESSAGE_PROTOCOL_VERSION,
   type CaptureMode,

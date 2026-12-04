@@ -6,7 +6,7 @@ import type {
   SemanticLink,
 } from '../domain/types';
 import { safeLinkUrl } from '../utils/url';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
 // Page chrome is skipped during traversal, but kept when the user selects it explicitly.

@@ -3,7 +3,7 @@
 import { generateFaithfulPdf } from './faithful';
 import { generateReadablePdf } from './readable';
 import type { PdfWorkerRequest, PdfWorkerResponse } from './types';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 const worker = self as unknown as DedicatedWorkerGlobalScope;
 

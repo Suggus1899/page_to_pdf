@@ -1,5 +1,5 @@
 import type { PrintSettings } from '../domain/types';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 interface PrintSettingsFieldsProps {
   settings: PrintSettings;

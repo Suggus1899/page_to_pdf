@@ -1,5 +1,5 @@
 export const MAX_COLLECTION_BYTES = 300 * 1024 * 1024;
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 export class CollectionLimitError extends Error {
   constructor(

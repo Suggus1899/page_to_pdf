@@ -3,6 +3,9 @@ import 'fake-indexeddb/auto';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
+// The catalog follows navigator.language (jsdom reports en-US); assertions are Spanish.
+Object.defineProperty(navigator, 'language', { configurable: true, value: 'es-ES' });
+
 afterEach(() => {
   cleanup();
   document.body.innerHTML = '';

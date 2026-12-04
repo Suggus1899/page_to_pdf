@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { launchExtension, type LaunchedExtension } from './launch';
 
 /**
  * Real capture against a local page. Uses the `--mode e2e` build, which adds a host
@@ -12,7 +12,6 @@ import { chromium, expect, test, type BrowserContext, type Page, type Worker } f
  * tab has `sender.tab` set and is rejected by design, so this suite starts at the
  * injection step `startCapture` performs.
  */
-const executablePath = process.env.BROWSER_EXECUTABLE ?? chromium.executablePath();
 const extensionPath = path.resolve('.output/chrome-mv3-e2e');
 const fixture = readFileSync(path.resolve('tests/fixtures/site/index.html'));
 
@@ -57,27 +56,17 @@ async function startCapture(worker: Worker, page: Page, mode: 'full' | 'select')
 }
 
 test.describe('captura real en Chromium', () => {
+  let launched: LaunchedExtension;
   let context: BrowserContext;
   let worker: Worker;
   let server: Server;
   let baseUrl: string;
-  let profileDirectory: string;
 
   test.beforeAll(async () => {
     server = await serveFixture();
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-    profileDirectory = mkdtempSync(path.join(tmpdir(), 'collection-web-pdf-capture-'));
-    context = await chromium.launchPersistentContext(profileDirectory, {
-      executablePath,
-      headless: false,
-      args: [
-        '--no-first-run',
-        '--disable-default-apps',
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`,
-      ],
-    });
-    worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    launched = await launchExtension(extensionPath);
+    ({ context, worker } = launched);
     // onInstalled creates the default collection asynchronously.
     await expect
       .poll(() =>
@@ -85,13 +74,15 @@ test.describe('captura real en Chromium', () => {
           () =>
             new Promise<number>((resolve) => {
               const request = indexedDB.open('collection-web-pdf');
+              // Never create the database here: idb would then skip its upgrade.
+              request.onupgradeneeded = () => request.transaction?.abort();
+              request.onerror = () => resolve(0);
               request.onsuccess = () => {
                 const db = request.result;
                 if (!db.objectStoreNames.contains('collections')) return resolve(0);
                 const count = db.transaction('collections').objectStore('collections').count();
                 count.onsuccess = () => resolve(count.result);
               };
-              request.onerror = () => resolve(0);
             }),
         ),
       )
@@ -99,11 +90,8 @@ test.describe('captura real en Chromium', () => {
   });
 
   test.afterAll(async () => {
-    await context?.close();
+    await launched?.close();
     server?.close();
-    if (profileDirectory?.startsWith(tmpdir())) {
-      rmSync(profileDirectory, { recursive: true, force: true });
-    }
   });
 
   test('guarda la página completa y la muestra en el administrador', async () => {
@@ -114,7 +102,7 @@ test.describe('captura real en Chromium', () => {
     await page.getByRole('dialog', { name: 'Confirmar captura' }).getByRole('button', { name: 'Guardar vista' }).click();
     await expect(page.getByText('Vista guardada en la colección.')).toBeVisible({ timeout: 20_000 });
 
-    const extensionId = new URL(worker.url()).host;
+    const { extensionId } = launched;
     const manager = await context.newPage();
     await manager.goto(`chrome-extension://${extensionId}/manager.html`);
     await expect(manager.getByRole('textbox', { name: 'Título de la vista' })).toHaveValue('Laboratorio multivista');
@@ -143,7 +131,7 @@ test.describe('captura real en Chromium', () => {
     await preview.getByRole('button', { name: 'Guardar vista' }).click();
     await expect(page.getByText('Vista guardada en la colección.')).toBeVisible({ timeout: 20_000 });
 
-    const extensionId = new URL(worker.url()).host;
+    const { extensionId } = launched;
     const manager = await context.newPage();
     await manager.goto(`chrome-extension://${extensionId}/manager.html`);
     await expect(manager.getByText('Secciones', { exact: true })).toBeVisible();

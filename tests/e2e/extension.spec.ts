@@ -1,35 +1,21 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { chromium, expect, test, type BrowserContext } from '@playwright/test';
+import { expect, test, type BrowserContext } from '@playwright/test';
+import { launchExtension, type LaunchedExtension } from './launch';
 
-const executablePath = process.env.BROWSER_EXECUTABLE;
-const installedBrowserPath = executablePath ?? chromium.executablePath();
 const extensionPath = path.resolve('.output/chrome-mv3');
 
 test.describe('build Chromium sin empaquetar', () => {
+  let launched: LaunchedExtension;
   let context: BrowserContext;
-  let profileDirectory: string;
 
   test.beforeAll(async () => {
-    profileDirectory = mkdtempSync(path.join(tmpdir(), 'collection-web-pdf-e2e-'));
-    context = await chromium.launchPersistentContext(profileDirectory, {
-      executablePath: installedBrowserPath,
-      headless: false,
-      args: [
-        '--no-first-run',
-        '--disable-default-apps',
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`,
-      ],
-    });
+    launched = await launchExtension(extensionPath);
+    context = launched.context;
   });
 
   test.afterAll(async () => {
-    await context?.close();
-    if (profileDirectory?.startsWith(tmpdir())) {
-      rmSync(profileDirectory, { recursive: true, force: true });
-    }
+    await launched?.close();
   });
 
   test('declara debugger como permiso requerido', () => {
@@ -58,9 +44,7 @@ test.describe('build Chromium sin empaquetar', () => {
   });
 
   test('abre popup y administrador usando el mismo paquete', async () => {
-    let worker = context.serviceWorkers()[0];
-    worker ??= await context.waitForEvent('serviceworker');
-    const extensionId = new URL(worker.url()).host;
+    const { extensionId } = launched;
 
     const popup = await context.newPage();
     const popupErrors: string[] = [];
@@ -96,5 +80,35 @@ test.describe('build Chromium sin empaquetar', () => {
 
     expect(popupErrors).toEqual([]);
     expect(managerErrors).toEqual([]);
+  });
+});
+
+test.describe('interfaz en inglés', () => {
+  let launched: LaunchedExtension;
+
+  test.beforeAll(async () => {
+    launched = await launchExtension(extensionPath, 'en-US');
+  });
+
+  test.afterAll(async () => {
+    await launched?.close();
+  });
+
+  test('sigue el idioma del navegador en popup, administrador y datos iniciales', async () => {
+    const { context, extensionId } = launched;
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect(popup).toHaveTitle('Web PDF Collection');
+    await expect(popup.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(popup.getByRole('button', { name: 'Capture full page' })).toBeEnabled();
+    // Created by the service worker, so it proves the worker picked English too.
+    await expect(popup.getByRole('combobox', { name: 'Active collection' })).toContainText(
+      'My first collection',
+    );
+
+    const manager = await context.newPage();
+    await manager.goto(`chrome-extension://${extensionId}/manager.html`);
+    await expect(manager).toHaveTitle('Manager · Web PDF Collection');
+    await expect(manager.getByRole('button', { name: 'Export visual PDF' })).toBeDisabled();
   });
 });

@@ -5,7 +5,7 @@ import type { SemanticBlock, SemanticLink } from '../domain/types';
 import { formatDateTime } from '../utils/format';
 import { safeLinkUrl } from '../utils/url';
 import type { PdfWorkerRequest } from './types';
-import { copy } from '../i18n/es';
+import { copy } from '../i18n';
 
 pdfMake.vfs = pdfFonts as unknown as Record<string, string>;
 
