@@ -106,6 +106,10 @@ npm run test:e2e
 
 Chrome estable puede restringir la carga automatizada de extensiones. En ese caso, Playwright valida con Chromium y la revisión final se realiza cargando manualmente el mismo paquete.
 
+`npm run test:e2e` genera dos paquetes: el de producción (`.output/chrome-mv3`) y uno de pruebas (`.output/chrome-mv3-e2e`, con `npm run build:e2e`). El de pruebas añade permiso de host para `http://127.0.0.1/*` y así puede capturar el sitio de prueba sin el clic en el icono que exige `activeTab`. No lo distribuyas: el E2E comprueba que el paquete de producción no declara `host_permissions`.
+
+GitHub Actions (`.github/workflows/ci.yml`) ejecuta `npm run verify` y el E2E con Chromium en cada pull request y en cada push a `main`.
+
 ## Arquitectura
 
 ```text
